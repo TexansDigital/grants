@@ -190,6 +190,8 @@ function overview(email) {
 }
 
 const calls = { emailChange: [] };
+/* Set by the shape check for Reports on the day nothing has been asked. */
+let noReportsYet = false;
 
 async function stubApi(page) {
   let address = OLD_ADDRESS;
@@ -206,7 +208,7 @@ async function stubApi(page) {
     if (p === '/api/cycles') return json(route, { cycles: [] });
     if (p === '/api/forms') return json(route, { forms: FORMS });
     if (p === '/api/programs/p1/report-round') return json(route, ROUND);
-    if (p === '/api/reports') return json(route, PORTFOLIO);
+    if (p === '/api/reports') return json(route, noReportsYet ? { total: 0, rows: [] } : PORTFOLIO);
     if (p === '/api/awards') return json(route, { rows: [], total: 0 });
     if (p === '/api/organizations') return json(route, { rows: [], total: 0 });
     if (p === '/api/applications') return json(route, { applications: [], total: 0 });
@@ -366,9 +368,12 @@ async function main() {
     for (const [name, path] of [
       ['To do', '/to-do'],
       ['Reports', '/reporting'],
+      // Where "Start a report round" appeared twice in production.
+      ['Reports, nothing asked yet', '/reporting'],
       ['Programs', '/configuration'],
       ['Organization', `/organizations/${ORG_ID}`],
     ]) {
+      noReportsYet = name === 'Reports, nothing asked yet';
       const { page, errors } = await startAt(browser, base, path);
       await page.locator('.page-header').first().waitFor({ timeout: 10_000 });
       await page.waitForTimeout(400);
@@ -378,6 +383,14 @@ async function main() {
         titleIsRouteHeading: Boolean(document.querySelector('.page-header [data-route-heading]')),
         purpose: Boolean(document.querySelector('.page-header .page-purpose')?.textContent?.trim()),
         mainButtons: document.querySelectorAll('.page-header-action button, .page-header-action a').length,
+        // The header's button must not be repeated elsewhere on the page.
+        repeatedMain: (() => {
+          const main = document.querySelector('.page-header-action button, .page-header-action a');
+          if (!main) return 0;
+          const label = main.textContent.trim();
+          return [...document.querySelectorAll('main button, main a')]
+            .filter((b) => b !== main && b.textContent.trim() === label).length;
+        })(),
         clippedBadges: [...document.querySelectorAll('.badge')]
           .filter((b) => b.scrollWidth > b.clientWidth + 1)
           .map((b) => b.textContent),
@@ -387,9 +400,11 @@ async function main() {
       truthy(`Shape ${name}: and it is the header's title`, shape.titleIsRouteHeading);
       truthy(`Shape ${name}: with a sentence on what the page is for`, shape.purpose);
       truthy(`Shape ${name}: at most one main button`, shape.mainButtons <= 1);
+      check(`Shape ${name}: and it is not repeated further down`, shape.repeatedMain, 0);
       check(`Shape ${name}: no badge has its text cut off`, shape.clippedBadges, []);
       check(`Shape ${name}: no console errors`, errors, []);
       await page.close();
+      noReportsYet = false;
     }
 
     // ---- The organization page says the right thing ------------------------

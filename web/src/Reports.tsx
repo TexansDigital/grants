@@ -323,17 +323,12 @@ export function Reports({
             <p>No reports match these filters.</p>
           </Note>
         ) : (
-          <Note
-            tone="action"
-            title="No reports have been asked for yet"
-            action={
-              isAdmin ? (
-                <button type="button" className="btn small" onClick={() => scrollToFragment("#ask-grantees")}>
-                  Start a report round
-                </button>
-              ) : undefined
-            }
-          >
+          /*
+           * NO BUTTON OF ITS OWN. The page header already carries "Start a
+           * report round" in this state, and the same button twice, 150px
+           * apart, was the first thing on the deployed page (Adam, 2026-12).
+           */
+          <Note tone="action" title="No reports have been asked for yet">
             <p>Start a report round below to ask grantees for one. Nothing is emailed until you send it.</p>
           </Note>
         )
