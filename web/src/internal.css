@@ -956,6 +956,14 @@ tbody tr.band:hover {
    what the button will do -- which is the one place they must read as one
    thing. Seen in the browser on the merge panel; it was equally wrong on the
    report accept/revise block. */
+/* A heading opening a decision block. With no rule here it fell to the
+   browser's default h3 size (18.72px), a fifth type size on Reporting that
+   the type census in e2e-reports caught. Band-heading size, on the scale. */
+.panel-decide > h3 {
+  font-size: var(--step-0);
+  font-weight: 600;
+  margin: 0;
+}
 .panel-decide > .actions {
   margin-top: 0;
   padding-top: 0;

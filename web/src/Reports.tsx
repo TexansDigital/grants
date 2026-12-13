@@ -1378,7 +1378,7 @@ function TonightsReminders(): ReactElement {
                         (r) =>
                           `${r.label} (${dueWording(r.daysUntilDue)}; ` +
                           `${r.firstLetter ? "first email" : "reminder"}` +
-                          `${r.nextReminder ? `, next reminder ${formatDay(r.nextReminder)}` : ", no more reminders after this"})`,
+                          `${r.nextReminder ? `, next reminder ${formatDay(r.nextReminder)}` : r.nextReminder === null ? ", no more reminders after this" : ""})`,
                       )
                       .join("; ")}
                   </span>

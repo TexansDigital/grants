@@ -400,11 +400,25 @@ async function main() {
         .locator('section.panel')
         .filter({ has: page.getByRole('heading', { name: 'Reporting' }) });
       const reason = await reporting.locator('.empty-reason').innerText();
+      /*
+       * REWORDED 2026-12. This used to assert the screen said nothing could
+       * be asked without term dates -- false for every imported grant, which
+       * the program-wide ask covers with no dates. Now: the usual route
+       * first, and the term-dates route second, both named.
+       */
       truthy(
-        'without term dates, the screen says generation is impossible',
-        /start and end date/i.test(reason),
+        'without term dates, the screen points to the program-wide ask',
+        /Ask grantees for a report/.test(reason) && /needs no grant dates/.test(reason),
       );
-      truthy('and names the step that fixes it', /Amend/i.test(reason));
+      const section = await reporting.innerText();
+      truthy(
+        'and still names amending the award as the way to schedule from dates',
+        /start\s+and end date/i.test(section) && /Amend this award/.test(section),
+      );
+      truthy(
+        'and offers a way to the program page',
+        (await reporting.getByRole('button', { name: 'Go to the program page' }).count()) === 1,
+      );
       falsy(
         'and does not offer a button that cannot work',
         await page.getByRole('button', { name: 'Set the report due dates' }).count(),

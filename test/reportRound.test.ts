@@ -188,7 +188,7 @@ describe('the report round, counted for the checklist', () => {
     expect((await reportRoundStatus(db, p.programId)).metricsChangedSinceForm).toBe(true);
   });
 
-  it('does not count another program’s reports', async () => {
+  it('does not count reports from another program', async () => {
     const p = await program();
     const q = await program();
     const formId = await publishedForm(q.programId);

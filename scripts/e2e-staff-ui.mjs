@@ -447,6 +447,21 @@ async function stubApi(page, { role }) {
 
     if (p === '/api/cycles') return json(route, { cycles: cyclesState });
     if (p === '/api/forms') return json(route, { forms: [] });
+    /*
+     * The Programs page checklist (2026-12). Unstubbed it 404s, the page
+     * shows its "could not work out where the report round stands" alert,
+     * and the console-error check goes red -- correctly, but for a reason
+     * unrelated to what this harness is about.
+     */
+    if (/^\/api\/programs\/[^/]+\/report-round$/.test(p)) {
+      return json(route, {
+        grants: 1, metrics: 9, metricsChangedSinceForm: false,
+        reports: {
+          total: 0, owed: 0, neverEmailed: 0, waitingForForm: 0, filed: 0,
+          accepted: 0, waived: 0, organizationsWithNoContact: 0, nextDue: null,
+        },
+      });
+    }
     // The health screen links into the pipeline, which fetches this. Stubbed
     // so the console-error check stays meaningful instead of absorbing a 404.
     if (p === '/api/applications') return json(route, { applications: [], total: 0 });
@@ -1130,6 +1145,11 @@ async function main() {
     ]);
     truthy('and the screen re-reads, so the new program is on it',
       (await pageTz.locator('.panel h2').first().innerText()).includes('Neighborhood Resilience Fund'));
+    // Opt-in picture of the Programs page, for a person to look at.
+    if (process.env.STEWARD_SHOT_PROGRAMS) {
+      await pageTz.locator('.round-checklist').first().waitFor();
+      await pageTz.screenshot({ path: process.env.STEWARD_SHOT_PROGRAMS, fullPage: true });
+    }
 
     /*
      * BUILDING A REPORT FORM SAYS SO.
@@ -1140,7 +1160,7 @@ async function main() {
      * is how it was found. A silent success is indistinguishable from a silent
      * failure, and no test here could tell them apart either.
      */
-    const buildBtn = pageTz.getByRole('button', { name: /Build a report form/ });
+    const buildBtn = pageTz.getByRole('button', { name: /Build the report form/ }).first();
     await buildBtn.click();
     const built = pageTz.locator('[role="status"]', { hasText: /Draft version/ });
     await built.waitFor();
@@ -1169,7 +1189,7 @@ async function main() {
     await dates.nth(2).fill('2027-11-14');
 
     check('nothing has been asked of the server yet', updateRequestCalls.length, 0);
-    await ask.getByRole('button', { name: /what this would do/i }).click();
+    await ask.getByRole('button', { name: /who would be asked/i }).click();
     await ask.locator('.request-updates-plan').waitFor();
 
     check('the first call is a DRY RUN', updateRequestCalls.map((c) => c.dryRun), [true]);
@@ -1202,7 +1222,7 @@ async function main() {
     check('and asks the server for nothing on its own', updateRequestCalls.length, 1);
 
     await ask.locator('input[type="text"]').fill('2025 grant update, reworded');
-    await ask.getByRole('button', { name: /what this would do/i }).click();
+    await ask.getByRole('button', { name: /who would be asked/i }).click();
     await ask.locator('.request-updates-plan').waitFor();
     truthy('a fresh dry run quotes the NEW date',
       (await ask.locator('.request-updates-plan').innerText()).includes('November 21, 2027'));
@@ -1211,7 +1231,7 @@ async function main() {
     // still describe what an admin would be confirming.
     await ask.locator('input[type="text"]').fill('2025 grant update');
     await dates.nth(2).fill('2027-11-14');
-    await ask.getByRole('button', { name: /what this would do/i }).click();
+    await ask.getByRole('button', { name: /who would be asked/i }).click();
     await ask.locator('.request-updates-plan').waitFor();
 
     // The confirm is the whole point. Refuse it and nothing must be written.

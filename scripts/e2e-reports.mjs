@@ -303,7 +303,7 @@ const PLAN_ONE = {
       reports: [
         {
           reportPeriodId: 'rp1', label: '2025 grant update', programName: 'Inspire Change',
-          dueDate: '2026-10-22', daysUntilDue: 14, status: 'open',
+          dueDate: '2026-10-22', daysUntilDue: 14, status: 'open', firstLetter: false, nextReminder: '2026-10-19',
         },
       ],
     },
@@ -894,18 +894,18 @@ async function main() {
         0,
       );
 
-      await panel.getByRole('button', { name: /^Preview (the letters|again)$/ }).click();
+      await panel.getByRole('button', { name: /^Preview (today\u2019s emails|again)$/ }).click();
       await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
 
       check(
         'it names the address rather than only a count',
         await panel.locator('.findings .what').first().innerText(),
-        'a-very-long-shared-mailbox-address@houstontexansfoundation.org — 2025 grant update (due in 14 days)',
+        'a-very-long-shared-mailbox-address@houstontexansfoundation.org — 2025 grant update (due in 14 days; reminder, next reminder October 19, 2026)',
       );
       check(
         'and says how many letters, and that nothing has gone yet',
         (await panel.locator('[role=status] > .meta').first().innerText()).replace(/\s+/g, ' ').trim(),
-        '1 letter to 1 organization. Nothing has been sent.',
+        '1 email to 1 organization. Nothing has been sent.',
       );
       check(
         'showing the plan sends nothing',
@@ -930,7 +930,7 @@ async function main() {
        * guard is meant to catch.
        */
       page.once('dialog', (d) => {
-        check('the confirm names the count and the address', d.message().includes('1 reminder') && d.message().includes('@houstontexansfoundation.org'), true);
+        check('the confirm names the count and the address', d.message().includes('1 email') && d.message().includes('@houstontexansfoundation.org'), true);
         void d.accept();
       });
       await panel.getByRole('button', { name: /Send 1 now/ }).click();
@@ -952,7 +952,7 @@ async function main() {
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
       const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
-      await panel.getByRole('button', { name: /^Preview (the letters|again)$/ }).click();
+      await panel.getByRole('button', { name: /^Preview (today\u2019s emails|again)$/ }).click();
       await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
 
       page.once('dialog', (d) => void d.dismiss());
@@ -975,13 +975,13 @@ async function main() {
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
       const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
-      await panel.getByRole('button', { name: /^Preview (the letters|again)$/ }).click();
+      await panel.getByRole('button', { name: /^Preview (today\u2019s emails|again)$/ }).click();
       await panel.locator('[role="status"]').waitFor({ timeout: 10_000 });
 
       check(
         'nobody due says so, and says when reminders go',
         (await panel.locator('[role="status"] .meta').first().innerText()).includes(
-          'Nobody is due a reminder today',
+          'Nobody is due an email today',
         ),
         true,
       );
@@ -1010,7 +1010,7 @@ async function main() {
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
       const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
-      await panel.getByRole('button', { name: /^Preview (the letters|again)$/ }).click();
+      await panel.getByRole('button', { name: /^Preview (today\u2019s emails|again)$/ }).click();
       await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
       /*
        * An email address is a long token with no break points, which is the
