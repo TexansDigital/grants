@@ -106,7 +106,7 @@ export function GranteeHome({ data, onOpenReport, now = new Date() }: Props): Re
       )}
 
       {data.awards.map((award) => (
-        <AwardCard key={award.id} award={award} onOpenReport={onOpenReport} now={now} />
+        <AwardCard key={award.id} award={award} now={now} />
       ))}
     </>
   );
@@ -114,11 +114,9 @@ export function GranteeHome({ data, onOpenReport, now = new Date() }: Props): Re
 
 function AwardCard({
   award,
-  onOpenReport,
   now,
 }: {
   award: AwardSummary;
-  onOpenReport: (id: string) => void;
   now: Date;
 }): ReactElement {
   return (
@@ -154,15 +152,13 @@ function AwardCard({
                     {reportHeadline(report, now)}
                   </p>
                 </div>
-                {report.outstanding && (
-                  <button
-                    type="button"
-                    className="btn secondary"
-                    onClick={() => onOpenReport(report.id)}
-                  >
-                    Open
-                  </button>
-                )}
+                {/*
+                  NO BUTTON HERE (2026-12). Every outstanding report is already
+                  in "reports to file" above, with its own button, so this
+                  "Open" was a second way to the same form on a page CLAUDE.md
+                  asks to have one. The chip and the date still say where the
+                  report stands.
+                */}
               </div>
               {/*
                 DEFENSIVE READ, and not out of habit. A grantee's browser can

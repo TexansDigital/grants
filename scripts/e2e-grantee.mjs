@@ -362,6 +362,28 @@ await context.route(
 
 const page = await context.newPage();
 
+/*
+ * SHOTS=<dir> saves each grantee page at a laptop and a phone width, for a
+ * before/after comparison a person reads. Off by default; it asserts nothing.
+ */
+const SHOTS = process.env.SHOTS ?? '';
+async function shoot(p, name) {
+  if (!SHOTS) return;
+  const was = p.viewportSize() ?? { width: 1280, height: 800 };
+  for (const [tag, size] of [['wide', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
+    await p.setViewportSize(size);
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: join(SHOTS, `${name}-${tag}.png`), fullPage: true });
+  }
+  await p.setViewportSize(was);
+}
+if (SHOTS) {
+  const signIn = await browser.newPage();
+  await signIn.goto(`${APP}/sign-in`, { waitUntil: 'networkidle' });
+  await shoot(signIn, 'signin');
+  await signIn.close();
+}
+
 const consoleErrors = [];
 page.on('console', (m) => {
   if (m.type() === 'error') consoleErrors.push(m.text());
@@ -377,6 +399,7 @@ page.on('response', (r) => {
 // ---- the one page ----------------------------------------------------------
 await page.goto(`${APP}/reports`, { waitUntil: 'networkidle' });
 
+await shoot(page, 'home');
 check('the page names the organization', await page.locator('h2').first().innerText(),
   `Invented Harbor Trust ${stamp}`);
 truthy('the award amount is shown in dollars, not cents',
@@ -386,12 +409,22 @@ check('the outstanding report is called out', await page.locator('#todo-heading'
 
 const fileButton = page.getByRole('button', { name: 'File this report' });
 truthy('there is one button to file it', await fileButton.isVisible());
+/*
+ * ONE, counted. The grant card below used to repeat every outstanding report
+ * with an "Open" button to the same form; "isVisible" on the first one could
+ * not see the second (2026-12).
+ */
+check('and no second button to the same report further down',
+  await page.getByRole('button', { name: /^(File this report|Carry on|Open)$/ }).count(), 1);
+check('the grant card has no blank band above its title',
+  await page.locator('.portal-amount').first().evaluate((el) => getComputedStyle(el).marginTop), '0px');
 
 // ---- three clicks: open, fill, send ----------------------------------------
 await fileButton.click();
 await page.waitForURL(`**/reports/${periodId}`);
 await page.waitForSelector('#field-narrative', { timeout: 10_000 });
 note('landed on', page.url());
+await shoot(page, 'report');
 
 check('the report names itself', await page.locator('h2').first().innerText(), 'Final report');
 truthy('the questions come from the metric definitions',
