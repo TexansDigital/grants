@@ -167,6 +167,14 @@ export async function listOpenCycles(env: Env, now: string): Promise<Response> {
      * the page, so one setting governs both the letters and the screens.
      */
     supportEmail: (env.EMAIL_REPLY_TO ?? '').trim() || null,
+    /*
+     * Where STAFF sign in. A staff address typed into the grantee sign-in gets
+     * the same neutral "if that address is on file" as anyone else -- correct,
+     * since it must not reveal who exists -- and so the Foundation's own staff
+     * waited for an email that was never coming (2026-12-13). Pointing every
+     * reader at the staff door reveals nothing: it is the same line for all.
+     */
+    staffUrl: (env.STAFF_BASE_URL ?? '').trim() || null,
   });
 }
 

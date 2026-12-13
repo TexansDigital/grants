@@ -41,6 +41,8 @@ interface Props {
   onSeeOpenGrants?: (() => void) | undefined;
   /** Where a stuck person can write. From configuration; null hides the line. */
   supportEmail?: string | null;
+  /** The staff app, where staff sign in instead. From configuration; null hides the line. */
+  staffUrl?: string | null;
 }
 
 type State =
@@ -49,11 +51,28 @@ type State =
   | { kind: 'sent'; message: string; to: string }
   | { kind: 'error'; message: string };
 
+/** "Staff sign in at grants.example.org" -- the same line for every reader. */
+function StaffDoor({ url }: { url: string | null }): ReactElement | null {
+  if (!url) return null;
+  let host = url;
+  try {
+    host = new URL(url).host;
+  } catch {
+    return null;
+  }
+  return (
+    <p className="help staff-door">
+      Staff sign in at <a href={url}>{host}</a>, not here.
+    </p>
+  );
+}
+
 export function SignIn({
   turnstileSiteKey,
   reason = null,
   onSeeOpenGrants,
   supportEmail = null,
+  staffUrl = null,
 }: Props): ReactElement {
   const [email, setEmail] = useState('');
   const [token, setToken] = useState<string | null>(null);
@@ -120,6 +139,7 @@ export function SignIn({
             </>
           )}
         </p>
+        <StaffDoor url={staffUrl} />
         <div className="actions">
           <button
             type="button"
@@ -216,6 +236,7 @@ export function SignIn({
             </button>
           )}
         </div>
+        <StaffDoor url={staffUrl} />
       </form>
     </div>
   );

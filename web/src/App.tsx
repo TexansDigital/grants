@@ -233,6 +233,7 @@ export function App(): ReactElement {
     cycles: OpenCycle[];
     turnstileSiteKey: string | null;
     supportEmail?: string | null;
+    staffUrl?: string | null;
   } | null>(null);
   const [eligibility, setEligibility] = useState<{
     cycle: OpenCycle;
@@ -628,6 +629,7 @@ export function App(): ReactElement {
         <SignIn
           turnstileSiteKey={open?.turnstileSiteKey ?? null}
           supportEmail={open?.supportEmail ?? null}
+          staffUrl={open?.staffUrl ?? null}
           reason={new URLSearchParams(search).has('expired') ? 'expired' : null}
           onSeeOpenGrants={hasOpenCycles ? () => navigate('/apply') : undefined}
         />

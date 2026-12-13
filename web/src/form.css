@@ -1263,3 +1263,7 @@ td.row-actions .btn {
   background: var(--surface-2);
   font-size: 0.8125rem;
 }
+
+/* The pointer to the staff app, under the sign-in form. Set apart from the
+   form so it reads as "not you? go there", not as part of the instructions. */
+.staff-door { margin-top: var(--space-4); }

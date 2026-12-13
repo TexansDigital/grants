@@ -52,6 +52,16 @@ const cycles = async (): Promise<CycleOut[]> =>
 
 // ---------------------------------------------------------------------------
 describe('what an open cycle tells the public', () => {
+  it('says where staff sign in, from configuration, and nothing when unset', async () => {
+    const call = (staff: string | undefined) =>
+      worker.fetch(new Request(`${ORIGIN}/api/public/cycles`),
+        { ...env(), STAFF_BASE_URL: staff } as Env, {} as ExecutionContext);
+    const set = await (await call('https://staff.example.org')).json<{ staffUrl: string | null }>();
+    expect(set.staffUrl).toBe('https://staff.example.org');
+    const unset = await (await call('  ')).json<{ staffUrl: string | null }>();
+    expect(unset.staffUrl).toBeNull();
+  });
+
   it('lists an open cycle with its deadline in Central', async () => {
     const p = await program();
     const found = (await cycles()).find((c) => c.id === p.cycleId);
