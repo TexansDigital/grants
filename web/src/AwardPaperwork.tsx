@@ -134,10 +134,13 @@ export function AwardPaperwork({ awardId }: Props): ReactElement | null {
         paperwork is not in. Not a refusal -- a fact, beside the schedule.
       */}
       {data.outstanding > 0 && data.scheduledCents > 0 && !data.declinedByGranteeAt && (
-        <p className="banner danger" role="alert">
-          {formatCents(data.scheduledCents)} is scheduled against this award and{' '}
-          {data.outstanding} document{data.outstanding === 1 ? ' is' : 's are'} still
-          outstanding.
+        /* A warning, not an error: nothing failed. It wore the "Error:"
+           prefix beside an Active pill, which read as three contradicting
+           signals (2026-12 review). Worded as the next step. */
+        <p className="banner" role="status">
+          {formatCents(data.scheduledCents)} is scheduled against this award.{' '}
+          Collect the {data.outstanding} outstanding document
+          {data.outstanding === 1 ? '' : 's'} below before it is paid.
         </p>
       )}
 

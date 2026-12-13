@@ -1026,7 +1026,7 @@ async function main() {
     );
     truthy(
       'and points at the step without which nobody is ever asked to report',
-      (await importPanel.locator('[role=status]').innerText()).includes('Generate obligations from award terms'),
+      (await importPanel.locator('[role=status]').innerText()).includes('Advanced: create report schedules from grant dates'),
     );
 
     // ---- creating the report obligations ----------------------------------
@@ -1037,7 +1037,9 @@ async function main() {
     // about.
     await goTo(page, 'Grants');
     await goTo(page, 'Reports');
-    const generate = page.getByRole('button', { name: /^Generate obligations from award terms/ });
+    // Closed by default since 2026-12: it saves with no preview.
+    await page.locator('details.advanced > summary').click();
+    const generate = page.getByRole('button', { name: /^Create report schedules from grant dates/ });
     await generate.waitFor();
 
     page.once('dialog', (d) => d.dismiss());
@@ -1334,7 +1336,9 @@ async function main() {
     await page2.getByRole('heading', { name: 'Grant reports' }).waitFor();
     check(
       'a reviewer cannot create obligations against somebody else\u2019s grant',
-      await page2.getByRole('button', { name: /^Generate obligations from award terms/ }).count(),
+      // The details element, not the button: a button inside a CLOSED details
+      // is hidden, so counting it would be zero for an admin too.
+      await page2.locator('details.advanced').count(),
       0,
     );
     await goTo(page2, 'Programs');

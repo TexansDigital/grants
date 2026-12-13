@@ -9,6 +9,7 @@
  * in prose.
  */
 
+import { nextPipelineQuery } from './pipelineQuery';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { ApiError, api } from './api';
@@ -64,14 +65,9 @@ export function Pipeline({ programs, cycles, query, onQueryChange, onOpen }: Pro
 
   const set = useCallback(
     (key: string, value: string) => {
-      const next = new URLSearchParams(params);
-      if (value === '') next.delete(key);
-      else next.set(key, value);
-      // Any filter change returns to the first page. Staying on page 4 of a
-      // result set that now has one page shows an empty table and reads as a
-      // bug.
-      next.delete('offset');
-      onQueryChange(next.toString());
+      // Any filter change returns to the first page; paging itself does not.
+      // See pipelineQuery.ts for why that second half needed saying.
+      onQueryChange(nextPipelineQuery(params.toString(), key, value));
     },
     [onQueryChange, params],
   );

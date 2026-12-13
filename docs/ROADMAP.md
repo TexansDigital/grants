@@ -614,7 +614,7 @@ backfill had none: planReportPeriods returns ok:false with "This award has no
 term dates, so report due dates cannot be worked out", so that path would have
 refused all thirteen and the reason would have arrived thirteen times.
 
-The route that works for them is "Ask past grantees for an update", which takes
+The route that works for them is "Ask grantees for a report" (on the program page), which takes
 a due date from the admin instead of deriving one from a term. The parser
 already knows which case it is -- it counts term-less awards and says so in the
 report -- so the hint can name the right next step rather than one of two.

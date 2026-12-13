@@ -339,6 +339,7 @@ export function App(): ReactElement {
       toDo: 'To do · Steward',
       awardsList: 'Grants · Steward',
       award: 'Grant · Steward',
+      // The staff tab keeps the internal name: that is the system they use.
       organizationsList: 'Organizations · Steward',
       organization: 'Organization · Steward',
       impact: 'Impact · Steward',
@@ -351,9 +352,16 @@ export function App(): ReactElement {
       signIn: 'Sign in · Houston Texans Foundation',
       eligibility: 'Before you start · Houston Texans Foundation',
       form: 'Form preview · Steward',
-      apply: 'Your application · Steward',
-      portal: 'Your grants · Steward',
-      report: 'File your report · Steward',
+      // Nonprofits read these tabs; "Steward" is our internal name for the
+      // system and means nothing to them (2026-12 review).
+      apply: 'Your application · Houston Texans Foundation',
+      portal: 'Your grants · Houston Texans Foundation',
+      report: 'File your report · Houston Texans Foundation',
+      granteeClaim: 'Past grantees · Houston Texans Foundation',
+      publicGrants: 'Grants awarded · Houston Texans Foundation',
+      dashboard: 'Results · Steward',
+      reviewQueue: 'My reviews · Steward',
+      retention: 'Retention · Steward',
     };
     document.title = route ? (titles[route.name] ?? 'Steward') : 'Page not found · Steward';
     if (loading) return;
@@ -596,6 +604,33 @@ export function App(): ReactElement {
     );
   }
 
+  /*
+   * A GRANTEE'S LINK TO SOMETHING THAT IS NOT THERE -- an old email, a report
+   * replaced since, a link cut short. It got "Something went wrong", a UUID
+   * and a Try again that could never work, in a page with no header (2026-12
+   * review). Say what happened and give the one way out, in their frame.
+   */
+  if (error && error.status === 404 && (route?.name === 'report' || route?.name === 'apply')) {
+    return (
+      <PortalShell organization={null} heading="Grant reporting">
+        <div className="state">
+          <h2 tabIndex={-1} data-route-heading>
+            We can&rsquo;t find that {route.name === 'report' ? 'report' : 'application'}
+          </h2>
+          <p>
+            The link may be from an older email, or it may have been cut short. Everything
+            that is yours is listed on your grants page.
+          </p>
+          <p>
+            <button type="button" className="btn" onClick={() => navigate('/reports')}>
+              Back to your grants
+            </button>
+          </p>
+        </div>
+      </PortalShell>
+    );
+  }
+
   if (error) {
     return (
       <Message title="Something went wrong">
@@ -723,7 +758,7 @@ export function App(): ReactElement {
        * pushed the one button that matters -- "File this report" -- below
        * the fold on every phone: y=986 on an 812-tall screen.
        */
-      <PortalShell organization={null} heading="Grant reporting">
+      <PortalShell organization={null} heading="Grant reporting" signedIn>
         {/*
           * ABOVE the reports, deliberately. The portal's rule is that the
           * outstanding thing is the first thing on the page with a button on
@@ -794,7 +829,7 @@ export function App(): ReactElement {
   if (route.name === 'report') {
     if (!report) return <Message title="Loading"><p>Loading…</p></Message>;
     return (
-      <PortalShell organization={null}>
+      <PortalShell organization={null} signedIn>
         <ReportForm data={report} onBack={() => navigate('/reports')} />
       </PortalShell>
     );
@@ -1058,11 +1093,19 @@ function PortalShell({
   organization,
   children,
   heading,
+  signedIn = false,
 }: {
   organization: string | null;
   children: ReactNode;
   /** What this surface is, when it is not a signed-in grantee's own page. */
   heading?: string;
+  /**
+   * Offer "Sign out". There was no way to: nonprofit staff use shared office
+   * and library computers, and the session outlived the visit (2026-12
+   * review). A plain form POST -- the route answers 303 to /sign-in, so it
+   * works with no script at all.
+   */
+  signedIn?: boolean;
 }): ReactElement {
   return (
     <div className="page">
@@ -1073,6 +1116,13 @@ function PortalShell({
           <img className="mark" src="/bullhead.png" alt="" aria-hidden="true" />
           <h1>Houston Texans Foundation</h1>
           <span className="program">{organization ?? heading ?? 'Grant reporting'}</span>
+          {signedIn && (
+            <form method="post" action="/api/auth/sign-out" className="masthead-signout">
+              <button type="submit" className="btn secondary small">
+                Sign out
+              </button>
+            </form>
+          )}
         </div>
       </header>
       <div className="shell single">

@@ -860,6 +860,18 @@ describe('templates', () => {
       expect(r.subject).not.toMatch(/TODO|TBD|placeholder|lorem/i);
       expect(r.text.trim().length, `${k}: empty text body`).toBeGreaterThan(0);
       expect(r.html, `${k}: no doctype`).toContain('<!doctype html>');
+      /*
+       * AT MOST ONE BUTTON. The layout drew the action twice for any letter
+       * that did not set `actionAfter`: two identical "Sign in" buttons, one
+       * under the other, on the first email every grantee receives. Found by
+       * the 2026-12 usability review rendering every template at 375px.
+       * Counted on the button's own style, which nothing else in the layout
+       * carries.
+       */
+      expect(
+        (r.html.match(/padding:16px 20px;border-radius:2px;/g) ?? []).length,
+        `${k}: the action button is drawn more than once`,
+      ).toBeLessThanOrEqual(1);
       // No emoji anywhere in the interface, per CLAUDE.md.
       expect(
         /\p{Extended_Pictographic}/u.test(r.subject + r.text + r.html),

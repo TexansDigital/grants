@@ -91,11 +91,13 @@ export async function submitEligibility(
   const answers = isRecord(body.answers) ? body.answers : {};
 
   const cycle = await env.DB.prepare(
-    `SELECT id, program_id, status, opens_at, closes_at
-       FROM cycles WHERE id = ? AND deleted_at IS NULL`,
+    `SELECT c.id, c.program_id, c.status, c.opens_at, c.closes_at,
+            p.name AS program_name
+       FROM cycles c JOIN programs p ON p.id = c.program_id
+      WHERE c.id = ? AND c.deleted_at IS NULL`,
   )
     .bind(cycleId)
-    .first<CycleRow>();
+    .first<CycleRow & { program_name: string }>();
 
   // 404 rather than 400 for a cycle that is not open: an unauthenticated
   // caller learns nothing about which cycles exist in what state.
@@ -234,7 +236,11 @@ export async function submitEligibility(
         vars: {
           reason,
           supportEmail: SUPPORT_EMAIL,
-          destination: 'Inspire Change application',
+          // The program's own name. It said "Inspire Change" for every
+          // program -- nothing about the first program is meant to be
+          // hard-coded (CLAUDE.md), and the second one would have been told
+          // it was applying to the first.
+          destination: `${cycle.program_name} application`,
         },
         context: { reason },
       },
@@ -276,6 +282,7 @@ export async function submitEligibility(
       email,
       applicationId: already.id,
       stamp: nowIso(),
+      destination: `${cycle.program_name} application`,
     });
     // 'new', not 'again'. Saying "you have already completed this step" to an
     // unauthenticated caller answers "has this nonprofit applied?" for anyone
@@ -417,14 +424,17 @@ export async function submitEligibility(
   await env.DB.batch(statements);
 
   // --- and the link --------------------------------------------------------
-  await sendSignInLink(env, ctx, { userId: identity.userId, email, applicationId, stamp });
+  await sendSignInLink(env, ctx, {
+    userId: identity.userId, email, applicationId, stamp,
+    destination: `${cycle.program_name} application`,
+  });
   return accepted(email, isOnlyStage ? 'continue' : 'new');
 }
 
 async function sendSignInLink(
   env: Env,
   ctx: RequestContext,
-  o: { userId: string; email: string; applicationId: string; stamp: string },
+  o: { userId: string; email: string; applicationId: string; stamp: string; destination: string },
 ): Promise<void> {
   const issued = await issueLoginToken(env.DB, ctx, { userId: o.userId, email: o.email });
   const base = (env.APPLICANT_BASE_URL ?? '').replace(/\/+$/, '');
@@ -439,7 +449,7 @@ async function sendSignInLink(
       vars: {
         url: `${base}/auth/verify?token=${encodeURIComponent(issued.token)}`,
         expiresInMinutes: Math.round(TOKEN_TTL_MS / 60000),
-        destination: 'Inspire Change application',
+        destination: o.destination,
         requestedAtDisplay: formatInZone(o.stamp, env.DISPLAY_TIMEZONE),
         requestAnotherUrl: `${base}/sign-in`,
       },

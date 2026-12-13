@@ -17,6 +17,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { blurOnWheel } from './numberInput';
 import type { ReactElement } from 'react';
 import { ApiError, api } from './api';
 import type { ScoringSheet as Sheet } from './api';
@@ -279,6 +280,7 @@ export function ScoringSheet({ assignmentId, onBack }: Props): ReactElement {
                 <input
                   id={`score-${c.id}`}
                   type="number"
+                  onWheel={blurOnWheel}
                   min={0}
                   max={c.max_score}
                   step={1}

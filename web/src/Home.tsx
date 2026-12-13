@@ -7,10 +7,12 @@
  * later phases.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { ApiError, api } from './api';
-import type { CycleRow, FormSummary, ProgramRow, RequestUpdatesResult } from './api';
+import type {
+  CycleRow, FormSummary, ProgramRow, ReportRoundStatus, RequestUpdatesResult,
+} from './api';
 import { formatCents } from '../../src/lib/money';
 import { formatDay } from './reportWording';
 import { AwardsImport } from './AwardsImport';
@@ -59,16 +61,25 @@ export function Home({
     formsByProgram.set(f.program_id, list);
   }
 
+  /*
+   * Bumped whenever something the checklist counts may have changed: a form
+   * built or published (via onChanged, which also reloads `forms`), or
+   * update requests created. The checklist refetches on either.
+   */
+  const [roundKey, setRoundKey] = useState(0);
+  const changed = useCallback(() => {
+    setRoundKey((k) => k + 1);
+    onChanged();
+  }, [onChanged]);
+
   return (
     <>
-        {isAdmin && <NewProgram onChanged={onChanged} />}
-
         {programs.length === 0 && (
           <div className="state">
             <h1>No programs yet</h1>
             <p>
-              A program is the container for stages, cycles, forms and metrics. Create one here,
-              or load the Inspire Change seed with <code>npm run seed:preview</code>.
+              A program holds its application rounds, forms and report questions. Add one with
+              the button below.
             </p>
           </div>
         )}
@@ -84,17 +95,11 @@ export function Home({
                 </h2>
                 <span className={`badge badge-${p.status}`}>{p.status}</span>
                 {p.fiscal_year !== null && <span className="meta">FY{p.fiscal_year}</span>}
-                <span className="meta">overdue reports: {p.compliance_policy}</span>
+                <span className="meta">{LATE_RULE[p.compliance_policy] ?? `Late reports: ${p.compliance_policy}`}</span>
                 {isAdmin && (
                   /*
-                   * A button, not an <a href>, and deliberately.
-                   *
-                   * Staff paths are not served by the Worker -- only the
-                   * public shells are listed there -- so a real page load on
-                   * /programs/:id/rubrics 404s. Every staff navigation in this
-                   * app goes through the client router, and this one has to as
-                   * well. Making these deep-linkable is its own change and is
-                   * recorded as a gap rather than half-done here.
+                   * A button, not an <a href>: every staff navigation goes
+                   * through the client router.
                    */
                   <button
                     type="button"
@@ -106,81 +111,58 @@ export function Home({
                 )}
               </div>
 
-              <h3>Cycles</h3>
+              {/*
+                THE CHECKLIST FIRST. The controls below are in the order the
+                screen was built, not the order the job is done; this says
+                which step is next and puts that step's one button beside it.
+              */}
               {isAdmin && (
-                <NewCycle programId={p.id} programName={p.name} onChanged={onChanged} />
+                <ReportRoundChecklist
+                  programId={p.id}
+                  forms={programForms}
+                  refreshKey={roundKey}
+                  onOpenForm={onOpenForm}
+                  onChanged={changed}
+                />
               )}
-              {programCycles.length === 0 ? (
-                <p className="meta">
-                  No cycles defined. Nothing about this program is public until a cycle exists and
-                  is opened.
-                </p>
+
+              <h3 id={`forms-${p.id}`}>Forms</h3>
+              {isAdmin && <ReportFormControls programId={p.id} onChanged={changed} />}
+              {programForms.length === 0 ? (
+                <p className="meta">No forms yet.</p>
               ) : (
                 <div className="table-scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col">Cycle</th>
-                      <th scope="col">Opens</th>
-                      <th scope="col">Closes</th>
+                      <th scope="col">Form</th>
+                      <th scope="col">Used for</th>
+                      <th scope="col">Version</th>
                       <th scope="col">Status</th>
-                      <th scope="col">Draft grace</th>
                       <th scope="col">
-                        <span className="sr-only">Open or close</span>
+                        <span className="sr-only">Actions</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {programCycles.map((c) => (
-                      <tr key={c.id}>
-                        <th scope="row">{c.name}</th>
-                        {/* Central time, computed by the Worker so every
-                            surface shows the same string. Storage is UTC. */}
-                        <td>{c.opens_at_display}</td>
-                        <td>{c.closes_at_display}</td>
+                    {programForms.map((f) => (
+                      <tr key={f.id}>
+                        <th scope="row">{f.name}</th>
                         <td>
-                          <span className={`badge badge-${c.status}`}>{c.status}</span>
+                          {f.kind === 'report'
+                            ? 'Reporting back'
+                            : `Applying${f.stage_name ? ` (${f.stage_name})` : ''}`}
                         </td>
-                        <td className="num">
-                          {c.draft_grace_hours === null ? '—' : `${c.draft_grace_hours} h`}
+                        <td className="num">{f.version}</td>
+                        <td>
+                          <span className={`badge badge-${f.status}`}>{FORM_STATUS[f.status] ?? f.status}</span>
                         </td>
                         <td className="row-actions">
-                          {isAdmin && <CycleStatusButton cycle={c} onChanged={onChanged} />}
-                          {isAdmin && (
-                            // The decision-letter desk for this cycle. Reached
-                            // from the cycle because that is the unit the week
-                            // is worked in: all its awards, then all its
-                            // declines.
-                            <button
-                              type="button"
-                              className="btn secondary small"
-                              onClick={() => onOpenLetters(c.id)}
-                            >
-                              Letters<span className="sr-only"> for {c.name}</span>
-                            </button>
-                          )}
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              className="btn secondary small"
-                              onClick={() => onOpenScorecards(c.id)}
-                            >
-                              Scorecards<span className="sr-only"> for {c.name}</span>
-                            </button>
-                          )}
-                          {isAdmin && (
-                            // Coverage, and the conflict disclosures waiting on
-                            // an admin. Both endpoints existed with no door,
-                            // so an application short of reviewers and a
-                            // reviewer blocked by their own disclosure were
-                            // equally invisible until the deadline.
-                            <button
-                              type="button"
-                              className="btn secondary small"
-                              onClick={() => onOpenCoverage(c.id)}
-                            >
-                              Coverage<span className="sr-only"> for {c.name}</span>
-                            </button>
+                          <button type="button" className="btn small secondary" onClick={() => onOpenForm(f.id)}>
+                            Read it<span className="sr-only"> {f.name}</span>
+                          </button>
+                          {isAdmin && f.kind === 'report' && f.status === 'draft' && (
+                            <PublishButton formId={f.id} name={f.name} onChanged={changed} />
                           )}
                         </td>
                       </tr>
@@ -190,47 +172,101 @@ export function Home({
                 </div>
               )}
 
-              {isAdmin && <RequestUpdatesPanel programId={p.id} />}
+              {isAdmin && (
+                <RequestUpdatesPanel
+                  programId={p.id}
+                  formsSignature={programForms.map((f) => `${f.id}:${f.status}`).join('|')}
+                  onDone={changed}
+                />
+              )}
 
-              <h3>Form definitions</h3>
-              {isAdmin && <ReportFormControls programId={p.id} onChanged={onChanged} />}
-              {programForms.length === 0 ? (
-                <p className="meta">No forms defined.</p>
+              <h3>Application rounds</h3>
+              {isAdmin && (
+                <NewCycle programId={p.id} programName={p.name} onChanged={onChanged} />
+              )}
+              {programCycles.length === 0 ? (
+                <p className="meta">
+                  No application rounds yet. Nothing about this program is public until a round
+                  exists and is opened.
+                </p>
               ) : (
                 <div className="table-scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col">Form</th>
-                      <th scope="col">Stage</th>
-                      <th scope="col">Kind</th>
-                      <th scope="col">Version</th>
+                      <th scope="col">Round</th>
+                      <th scope="col">Opens</th>
+                      <th scope="col">Closes</th>
                       <th scope="col">Status</th>
+                      <th scope="col">Late drafts accepted</th>
                       <th scope="col">
-                        <span className="sr-only">Open</span>
+                        <span className="sr-only">Actions</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {programForms.map((f) => (
-                      <tr key={f.id}>
-                        <th scope="row">{f.name}</th>
-                        <td>{f.stage_name ?? '—'}</td>
-                        <td>{f.kind}</td>
-                        <td className="num">{f.version}</td>
+                    {programCycles.map((c) => {
+                      /*
+                       * A DRAFT WHOSE CLOSE DATE HAS PASSED was never opened
+                       * and never will be usefully: offered an Open button with
+                       * no comment, it read as a round about to go live.
+                       */
+                      const lapsed =
+                        c.status === 'draft' && Date.parse(c.closes_at) < Date.now();
+                      return (
+                      <tr key={c.id}>
+                        <th scope="row">{c.name}</th>
+                        {/* Central time, computed by the Worker so every
+                            surface shows the same string. Storage is UTC. */}
+                        <td>{c.opens_at_display}</td>
+                        <td>{c.closes_at_display}</td>
                         <td>
-                          <span className={`badge badge-${f.status}`}>{f.status}</span>
+                          <span className={`badge badge-${c.status}`}>{c.status}</span>
+                          {lapsed && (
+                            <span className="meta"> Never opened, and its dates have passed.</span>
+                          )}
                         </td>
                         <td>
-                          <button type="button" className="btn small secondary" onClick={() => onOpenForm(f.id)}>
-                            Preview<span className="sr-only"> {f.name}</span>
-                          </button>
-                          {isAdmin && f.kind === 'report' && f.status === 'draft' && (
-                            <PublishButton formId={f.id} name={f.name} onChanged={onChanged} />
+                          {c.draft_grace_hours === null || c.draft_grace_hours === 0
+                            ? 'No'
+                            : `Up to ${c.draft_grace_hours} hours after closing`}
+                        </td>
+                        <td className="row-actions">
+                          {isAdmin && !lapsed && <CycleStatusButton cycle={c} onChanged={onChanged} />}
+                          {isAdmin && (
+                            // The decision-letter desk for this round.
+                            <button
+                              type="button"
+                              className="btn secondary small"
+                              onClick={() => onOpenLetters(c.id)}
+                            >
+                              Decision letters<span className="sr-only"> for {c.name}</span>
+                            </button>
+                          )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              className="btn secondary small"
+                              onClick={() => onOpenScorecards(c.id)}
+                            >
+                              Offline scoring<span className="sr-only"> for {c.name}</span>
+                            </button>
+                          )}
+                          {isAdmin && (
+                            // Coverage, and the conflict disclosures waiting on
+                            // an admin.
+                            <button
+                              type="button"
+                              className="btn secondary small"
+                              onClick={() => onOpenCoverage(c.id)}
+                            >
+                              Reviewer coverage<span className="sr-only"> for {c.name}</span>
+                            </button>
                           )}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
                 </div>
@@ -240,18 +276,302 @@ export function Home({
         })}
 
         {/*
-          Loading historical grants. It belongs on the configuration screen
-          because it is setup rather than day-to-day work, and because until it
-          has run there is nothing for the rest of the platform to be about.
+          Loading historical grants. Setup rather than day-to-day work, so it
+          sits below the program it feeds.
         */}
-        <AwardsImport isAdmin={isAdmin} />
+        <div id="import-grants">
+          <AwardsImport isAdmin={isAdmin} />
+        </div>
+
+        {/* Rare, so last: a new program is set up once a year at most. */}
+        {isAdmin && <NewProgram onChanged={onChanged} />}
 
     </>
   );
 }
 
+/** The program's late-report rule, in the words a coordinator would use. */
+const LATE_RULE: Record<string, string> = {
+  block: 'A late report blocks that organization’s next application',
+  warn: 'A late report is flagged on that organization’s next application',
+  ignore: 'Late reports do not affect new applications',
+};
+
+const FORM_STATUS: Record<string, string> = {
+  draft: 'draft',
+  published: 'in use',
+  retired: 'replaced',
+};
+
 /**
- * Ask past grantees for an update, with a due date the Foundation chooses.
+ * WHERE THE REPORT ROUND STANDS, as steps with done-states and one next
+ * button. Built after the owner looked at this screen and said "hardly
+ * anything helping you understand what to do" (2026-12).
+ *
+ * Every fact comes from the server's counts or the forms already on screen;
+ * nothing is inferred from what this browser has clicked, so a second admin
+ * sees the same checklist.
+ */
+function ReportRoundChecklist({
+  programId,
+  forms,
+  refreshKey,
+  onOpenForm,
+  onChanged,
+}: {
+  programId: string;
+  forms: FormSummary[];
+  refreshKey: number;
+  onOpenForm: (id: string) => void;
+  onChanged: () => void;
+}): ReactElement {
+  const [round, setRound] = useState<ReportRoundStatus | null>(null);
+  const [failed, setFailed] = useState(false);
+  const formsKey = forms.map((f) => `${f.id}:${f.status}`).join('|');
+
+  useEffect(() => {
+    const ac = new AbortController();
+    setFailed(false);
+    api
+      .reportRound(programId, ac.signal)
+      .then(setRound)
+      .catch((e: unknown) => {
+        if (!ac.signal.aborted) setFailed(true);
+        void e;
+      });
+    return () => ac.abort();
+  }, [programId, refreshKey, formsKey]);
+
+  if (failed) {
+    return (
+      <p className="banner" role="alert">
+        Could not work out where the report round stands. Reload the page to try again.
+      </p>
+    );
+  }
+  if (!round) return <p className="meta">Checking where the report round stands&hellip;</p>;
+
+  const steps = roundSteps(round, forms, programId);
+  const doneCount = steps.filter((s) => s.done).length;
+  const next = steps.find((s) => !s.done) ?? null;
+
+  return (
+    <section className="round-checklist" aria-labelledby={`round-${programId}`}>
+      <h3 id={`round-${programId}`}>Collecting grant reports</h3>
+      <p className="meta">
+        {next === null
+          ? 'Every step is done.'
+          : `${doneCount} of ${steps.length} steps done. Next: ${next.title.toLowerCase()}.`}
+      </p>
+      <ol className="round-steps">
+        {steps.map((s) => {
+          const isNext = s === next;
+          return (
+            <li
+              key={s.key}
+              className={s.done ? 'is-done' : isNext ? 'is-next' : 'is-waiting'}
+              aria-current={isNext ? 'step' : undefined}
+            >
+              <span className="round-mark" aria-hidden="true">
+                {s.done ? '✓' : isNext ? '→' : ''}
+              </span>
+              <div className="round-body">
+                <p className="round-title">
+                  {s.title}
+                  <span className="sr-only">{s.done ? ' (done)' : isNext ? ' (next)' : ' (not yet)'}</span>
+                </p>
+                <p className="meta">{s.detail}</p>
+                {s.warning && (
+                  <p className="meta strong" data-overdue="true">
+                    {s.warning}
+                  </p>
+                )}
+                {isNext && s.action && (
+                  <StepAction
+                    action={s.action}
+                    programId={programId}
+                    onOpenForm={onOpenForm}
+                    onChanged={onChanged}
+                  />
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+type StepActionSpec =
+  | { kind: 'scroll'; target: string; label: string }
+  | { kind: 'link'; href: string; label: string }
+  | { kind: 'build'; label: string }
+  | { kind: 'publish'; formId: string; name: string };
+
+interface RoundStep {
+  key: string;
+  title: string;
+  done: boolean;
+  detail: string;
+  warning?: string | undefined;
+  action?: StepActionSpec | undefined;
+}
+
+/**
+ * The steps, from counts. PURE and exported so the rules can be tested
+ * without a browser: each `done` is a claim the screen makes to staff.
+ */
+export function roundSteps(
+  round: ReportRoundStatus,
+  forms: FormSummary[],
+  programId: string,
+): RoundStep[] {
+  const reportForms = forms.filter((f) => f.kind === 'report');
+  const published = reportForms
+    .filter((f) => f.status === 'published')
+    .sort((a, b) => b.version - a.version)[0];
+  const draft = reportForms
+    .filter((f) => f.status === 'draft' && f.version > (published?.version ?? 0))
+    .sort((a, b) => b.version - a.version)[0];
+  const stale = round.metricsChangedSinceForm === true;
+  const r = round.reports;
+  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+  const grantsDone = round.grants > 0;
+  const builtDone = (published !== undefined || draft !== undefined) && !stale;
+  const publishedDone = published !== undefined && draft === undefined && !stale;
+  const askedDone = r.total > 0;
+  const emailedDone = askedDone && r.neverEmailed === 0 && r.waitingForForm === 0;
+  const reviewedDone = askedDone && r.owed === 0 && r.filed === 0;
+
+  return [
+    {
+      key: 'grants',
+      title: 'Load the grants',
+      done: grantsDone,
+      detail: grantsDone
+        ? `${plural(round.grants, 'grant')} in this program.`
+        : 'No grants yet. Load last year’s grants from a spreadsheet.',
+      action: { kind: 'scroll', target: 'import-grants', label: 'Go to the spreadsheet import' },
+    },
+    {
+      key: 'build',
+      title: 'Build the report questions',
+      done: builtDone,
+      detail: stale
+        ? 'The questions were changed after the last form was built, so that form asks the old ones.'
+        : builtDone
+          ? `Version ${(draft ?? published)!.version}, built from ${plural(round.metrics, 'question')}.`
+          : round.metrics === 0
+            ? 'This program has no report questions yet. Ask Adam to load them.'
+            : `${plural(round.metrics, 'question')} ready to build into a form.`,
+      action: round.metrics > 0 ? { kind: 'build', label: 'Build the report form' } : undefined,
+    },
+    {
+      key: 'publish',
+      title: 'Read and publish the form',
+      done: publishedDone,
+      detail: publishedDone
+        ? `Version ${published!.version} is in use. Its wording can no longer change.`
+        : draft
+          ? `Version ${draft.version} is a draft. Read it, then publish it. Publishing freezes the wording.`
+          : 'Build the form first.',
+      action: draft ? { kind: 'publish', formId: draft.id, name: draft.name } : undefined,
+    },
+    {
+      key: 'ask',
+      title: 'Choose who to ask and the due date',
+      done: askedDone,
+      detail: askedDone
+        ? `${plural(r.total, 'report')} requested${r.nextDue ? `, next due ${formatDay(r.nextDue)}` : ''}.`
+        : 'Pick the grants and a due date. Nothing is emailed by this step.',
+      action: { kind: 'scroll', target: `ask-grantees-${programId}`, label: 'Choose grants and a date' },
+    },
+    {
+      key: 'email',
+      title: 'Email the grantees',
+      done: emailedDone,
+      detail: !askedDone
+        ? 'Comes after the requests exist.'
+        : emailedDone
+          ? 'Everyone asked has been emailed. Reminders follow the schedule on the Reports screen.'
+          : r.neverEmailed > 0
+            ? `${plural(r.neverEmailed, 'report')} not emailed yet. Preview the emails, then send them.`
+            : 'Nothing to send until the form is published.',
+      warning:
+        (r.waitingForForm > 0
+          ? `${plural(r.waitingForForm, 'report')} cannot be emailed until a report form is published. `
+          : '') +
+          (r.organizationsWithNoContact > 0
+            ? `${plural(r.organizationsWithNoContact, 'organization')} ${r.organizationsWithNoContact === 1 ? 'has' : 'have'} nobody to email.`
+            : '') || undefined,
+      action: { kind: 'link', href: '/reporting#email-grantees', label: 'Preview the emails' },
+    },
+    {
+      key: 'review',
+      title: 'Review the reports as they arrive',
+      done: reviewedDone,
+      detail: !askedDone
+        ? 'Comes last.'
+        : `${r.filed} waiting for you, ${r.accepted} accepted, ${r.owed} still to come.`,
+      action: { kind: 'link', href: '/reporting', label: 'Open Grants → Reports' },
+    },
+  ];
+}
+
+function StepAction({
+  action,
+  programId,
+  onOpenForm,
+  onChanged,
+}: {
+  action: StepActionSpec;
+  programId: string;
+  onOpenForm: (id: string) => void;
+  onChanged: () => void;
+}): ReactElement {
+  if (action.kind === 'link') {
+    return (
+      <p>
+        <a className="btn small" href={action.href}>
+          {action.label}
+        </a>
+      </p>
+    );
+  }
+  if (action.kind === 'scroll') {
+    return (
+      <p>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => {
+            const el = document.getElementById(action.target);
+            el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el?.querySelector<HTMLElement>('input, button, select, textarea')?.focus({ preventScroll: true });
+          }}
+        >
+          {action.label}
+        </button>
+      </p>
+    );
+  }
+  if (action.kind === 'build') {
+    return <ReportFormControls programId={programId} onChanged={onChanged} primary />;
+  }
+  return (
+    <p className="row-actions">
+      <button type="button" className="btn small secondary" onClick={() => onOpenForm(action.formId)}>
+        Read it first
+      </button>
+      <PublishButton formId={action.formId} name={action.name} onChanged={onChanged} />
+    </p>
+  );
+}
+
+/**
+ * Ask grantees for a report, with a due date the Foundation chooses.
  *
  * WHY A DRY RUN IS THE DEFAULT AND THE ONLY FIRST STEP. Pressing this creates
  * an obligation against somebody else's grant, with a date they will be held
@@ -263,7 +583,16 @@ export function Home({
  * not carry a fiscal year -- and because it means nobody has to agree with this
  * software about when their year starts.
  */
-function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement {
+function RequestUpdatesPanel({
+  programId,
+  formsSignature,
+  onDone,
+}: {
+  programId: string;
+  /** Changes when a form is built or published; a plan read before that is stale. */
+  formsSignature: string;
+  onDone: () => void;
+}): ReactElement {
   const [from, setFrom] = useState('2025-01-01');
   const [to, setTo] = useState('2025-12-31');
   const [label, setLabel] = useState('2025 grant update');
@@ -284,6 +613,7 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
           awardedFrom: from, awardedTo: to, label, dueDate: due, dryRun,
         });
         setState({ kind: dryRun ? 'planned' : 'done', plan });
+        if (!dryRun) onDone();
       } catch (e) {
         setState({
           kind: 'error',
@@ -291,7 +621,7 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
         });
       }
     },
-    [programId, from, to, label, due],
+    [programId, from, to, label, due, onDone],
   );
 
   /*
@@ -314,15 +644,28 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
     setState((prev) => (prev.kind === 'idle' ? prev : { kind: 'idle' }));
   };
 
+  /*
+   * A FORM PUBLISHED SINCE THE DRY RUN makes the dry run wrong: it said "no
+   * report form is published" and kept saying so after one was (found by the
+   * 2026-12 review). Same rule as editing a field: the plan is thrown away.
+   */
+  useEffect(() => {
+    setState((prev) => (prev.kind === 'planned' ? { kind: 'idle' } : prev));
+  }, [formsSignature]);
+
   const plan = state.kind === 'planned' ? state.plan : null;
   const done = state.kind === 'done' ? state.plan : null;
+  const dueInDays =
+    /^\d{4}-\d{2}-\d{2}$/.test(due)
+      ? Math.round((Date.parse(`${due}T00:00:00Z`) - Date.now()) / 86_400_000)
+      : null;
 
   return (
-    <section className="request-updates">
-      <h3>Ask past grantees for an update</h3>
+    <section className="request-updates" id={`ask-grantees-${programId}`}>
+      <h3>Ask grantees for a report</h3>
       <p className="meta">
-        Creates one update request per grant awarded in this window, due on the date you set.
-        Nothing is written until you have seen the list.
+        Creates one report request per grant awarded between these dates, due on the date you
+        set. Nothing is saved until you have seen the list, and nothing is emailed by this.
       </p>
 
       <div className="request-updates-fields">
@@ -345,9 +688,21 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
         </label>
         <label>
           Due
-          <input type="date" value={due} onChange={(e) => edit(setDue)(e.target.value)} />
+          <input
+            type="date"
+            value={due}
+            aria-describedby={`due-help-${programId}`}
+            onChange={(e) => edit(setDue)(e.target.value)}
+          />
         </label>
       </div>
+      <p className="meta" id={`due-help-${programId}`}>
+        {dueInDays !== null && dueInDays < 28
+          ? `That is ${dueInDays} day${dueInDays === 1 ? '' : 's'} away. Most nonprofits need ` +
+            'four to eight weeks to gather figures from their program staff.'
+          : 'Give grantees four to eight weeks. The due date cannot be changed in bulk afterwards, ' +
+            'only one report at a time.'}
+      </p>
 
       <p className="meta">
         <button
@@ -356,7 +711,7 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
           disabled={state.kind === 'working'}
           onClick={() => void run(true)}
         >
-          {state.kind === 'working' ? 'Checking…' : 'Show me what this would do'}
+          {state.kind === 'working' ? 'Checking…' : 'Show me who would be asked'}
         </button>
       </p>
 
@@ -445,9 +800,9 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
             {formatDay(done.dueDate)}. <strong>Nothing has been emailed yet.</strong>
           </p>
           <p>
-            Next: <a href="/reporting">Grants &rarr; Reports</a>, then{' '}
-            <em>Preview the letters</em> to read exactly what each organization will
-            receive before you send it.
+            Next: <a href="/reporting#email-grantees">Grants &rarr; Reports, Email grantees</a>.
+            Preview the emails to read exactly what each organization will receive, then send
+            them. The first email can go today.
           </p>
         </div>
       )}
@@ -465,9 +820,12 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
 function ReportFormControls({
   programId,
   onChanged,
+  primary = false,
 }: {
   programId: string;
   onChanged: () => void;
+  /** True inside the checklist, where this is the next step's one button. */
+  primary?: boolean;
 }): ReactElement {
   /*
    * SAY WHAT IT DID. This returned to idle on success and showed nothing: the
@@ -503,17 +861,17 @@ function ReportFormControls({
     <p className="meta">
       <button
         type="button"
-        className="btn small secondary"
+        className={primary ? 'btn small' : 'btn small secondary'}
         disabled={state.kind === 'working'}
         onClick={build}
       >
-        {state.kind === 'working' ? 'Building…' : 'Build a report form from this program\u2019s metrics'}
+        {state.kind === 'working' ? 'Building…' : 'Build the report form from this program\u2019s questions'}
       </button>
       {state.kind === 'built' && (
         <span className="meta strong" role="status">
           {' '}Draft version {state.version} built, with {state.fieldCount} question
-          {state.fieldCount === 1 ? '' : 's'}. Read it in the table below, then Publish it.
-          Pressing this again makes another draft.
+          {state.fieldCount === 1 ? '' : 's'}. Read it, then publish it: both buttons are in
+          the checklist above and in the Forms table. Pressing this again makes another draft.
         </span>
       )}
       {state.kind === 'error' && (

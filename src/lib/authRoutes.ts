@@ -27,7 +27,7 @@ import { writeAudit } from './audit';
 import { consumeLoginToken, issueLoginToken, TOKEN_TTL_MS } from './tokens';
 import {
   createSession, signOut, sessionCookie, clearedSessionCookie, readSessionCookie,
-  SESSION_TTL_MS,
+  resolveSession, SESSION_TTL_MS,
 } from './sessions';
 import { sendEmail, transportFor } from './email';
 import { SIGN_IN_LINK } from './emailTemplates';
@@ -277,7 +277,29 @@ export async function completeSignIn(
 
   try {
     const outcome = await consumeLoginToken(env.DB, ctx, token);
-    if (!outcome.ok) return signInFailure(outcome.reason);
+    if (!outcome.ok) {
+      /*
+       * ALREADY SIGNED IN, SO CARRY ON. A grantee who taps the same email link
+       * the next day, or in a second tab, holds a perfectly good session and
+       * was shown "this link cannot be used" -- a dead end with nothing to
+       * press (2026-12 review). Only for a link that WAS good: an expired or
+       * malformed one still says so, because that is somebody else's problem
+       * to explain.
+       */
+      if (outcome.reason === 'already_used' || outcome.reason === 'superseded') {
+        const existing = await resolveSession(env, readSessionCookie(request) ?? '');
+        if (existing) {
+          return new Response(null, {
+            status: 303,
+            headers: {
+              location: await signedInDestination(env.DB, existing.userId),
+              'cache-control': 'no-store',
+            },
+          });
+        }
+      }
+      return signInFailure(outcome.reason);
+    }
 
     const session = await createSession(env, outcome.userId);
 
@@ -439,6 +461,23 @@ function verifyPage(token: string): string {
        This step is here so that automatic link checkers used by email systems
        cannot use up your sign-in link before you do.
      </p>`,
+  );
+}
+
+/**
+ * A page a person can act on, for a browser GET of a path that does not
+ * exist. It was raw JSON -- {"error":{"code":"NOT_FOUND"...}} -- 981px wide on
+ * a phone, which is what a link truncated by a mail client lands on (2026-12
+ * review). Says where to go, in the same frame as the sign-in pages.
+ */
+export function notFoundPage(): string {
+  return shell(
+    'Page not found',
+    `<h1>We can't find that page</h1>
+     <p>The link may be incomplete. Some email programs cut long links in two.</p>
+     <p class="next"><a href="/reports">Go to your grants</a></p>
+     <p class="muted">Not signed in? <a href="/sign-in">Get a sign-in link</a>, or start from
+       <a href="/apply">the list of open grant programs</a>.</p>`,
   );
 }
 

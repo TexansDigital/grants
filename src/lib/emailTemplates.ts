@@ -195,7 +195,9 @@ function layout(parts: LayoutParts): string {
   /*
    * Exactly ONE place the action is drawn: after block `actionSlot`, where the
    * last block is the default. The first version of this drew it twice when
-   * actionAfter equalled the block count -- once in the loop, once after it.
+   * actionAfter equalled the block count -- once in the loop, once after it --
+   * and the fix for that left the same double for the default slot until
+   * 2026-12. test/email.test.ts now counts the buttons in every template.
    */
   const actionSlot =
     parts.actionAfter !== undefined &&
@@ -272,7 +274,11 @@ function layout(parts: LayoutParts): string {
             .map(
               (b, i) =>
                 `<tr><td style="padding:0 0 14px 0;font-size:15px;line-height:1.55;color:${INK};">${b}</td></tr>` +
-                (i === actionSlot - 1 ? action : ''),
+                // Inside the loop ONLY for a slot before the end; the end slot
+                // is drawn once, after the loop. Both used to fire for the
+                // DEFAULT slot, so every letter without `actionAfter` -- the
+                // sign-in link among them -- carried two identical buttons.
+                (i === actionSlot - 1 && actionSlot < parts.blocks.length ? action : ''),
             )
             .join('\n          ')}
           ${actionSlot === parts.blocks.length ? action : ''}
@@ -467,7 +473,7 @@ export const SIGN_IN_PROBLEM: EmailTemplate<SignInProblemVars> = {
       // application, and that subject line lands badly on a deadline.
       subject: `We could not send your sign-in link`,
       text: textBlock([
-        `You asked to start a ${v.destination}, and we could not send you a sign-in link.`,
+        `You asked to start your ${v.destination}, and we could not send you a sign-in link.`,
         '',
         explanation[v.reason],
         '',
@@ -482,7 +488,7 @@ export const SIGN_IN_PROBLEM: EmailTemplate<SignInProblemVars> = {
         preview: explanation[v.reason],
         heading: 'We could not send your sign-in link',
         blocks: [
-          `You asked to start a ${escapeHtml(v.destination)}, and we could not send you a ` +
+          `You asked to start your ${escapeHtml(v.destination)}, and we could not send you a ` +
             `sign-in link.`,
           escapeHtml(explanation[v.reason]),
           `<strong>${escapeHtml(next[v.reason])}</strong>`,

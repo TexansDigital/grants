@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { blurOnWheel } from './numberInput';
 import type { ReactElement } from 'react';
 import { ApiError, api } from './api';
 import type { RubricDetail, RubricRow } from './api';
@@ -454,6 +455,7 @@ export function RubricBuilder({ programId, programName }: Props): ReactElement {
                         id={`crit-max-${i}`}
                         aria-label={`Maximum score for ${r.label || `criterion ${i + 1}`}`}
                         type="number"
+                        onWheel={blurOnWheel}
                         min={1}
                         max={100}
                         step={1}
@@ -467,6 +469,7 @@ export function RubricBuilder({ programId, programName }: Props): ReactElement {
                         id={`crit-weight-${i}`}
                         aria-label={`Weight for ${r.label || `criterion ${i + 1}`}`}
                         type="number"
+                        onWheel={blurOnWheel}
                         min={0}
                         step="0.05"
                         value={r.weight}

@@ -399,6 +399,14 @@ truthy('the questions come from the metric definitions',
 truthy('the unit from the spreadsheet reaches the screen',
   (await page.locator('#field-metric_volunteer_hours').innerText()).includes('hours'));
 
+// ---- opening is not editing -----------------------------------------------
+// Opening the report used to save the answers it had just loaded: "Saved just
+// now" on a blank form, and the grants page then said "Carry on" about a
+// report nobody had started. Waited out past the autosave debounce.
+await page.waitForTimeout(2500);
+check('opening the report writes no draft', sql(
+  `SELECT COUNT(*) AS n FROM report_drafts WHERE report_period_id='${periodId}'`)[0].n, 0);
+
 // ---- on a phone, nothing pushes the page sideways --------------------------
 // A visually hidden file input once took full width and padding and made this
 // form scroll sideways at 375px. Measured, not looked at.

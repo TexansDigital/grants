@@ -75,6 +75,7 @@
   --ok-bg: #eaf6f0;
   --warn: #8a5a00;
   --warn-bg: #fdf5e6;
+  --warn-line: #e8d5a8;
 
   /* Semantic INK, separate from the semantic fill.
      --danger is Battle Red, which is correct on white and only 4.0:1 on the
@@ -185,6 +186,22 @@
   --danger-ink: #ff6b7f; /* 6.6:1 on --surface */
   --warn-ink: #e0b45f;   /* 7.9:1 */
   --ok-ink: #3fbd85;
+
+  /*
+   * THE TINTED GROUNDS, which were never redefined for dark: every error and
+   * warning banner on a staff screen was a pastel card inside the dark UI,
+   * and the danger one carried #ff6b7f text on #fdecef -- 2.4:1, an AA fail
+   * (2026-12 review). Dark tints of the same hues; the text on each:
+   * danger 6.5:1, warn 8.2:1, ok 6.5:1.
+   */
+  --danger-bg: #2b0f16;
+  --danger-line: #7a2633;
+  --warn-bg: #2a2111;
+  --warn-line: #6b5426;
+  --ok-bg: #0d2a1e;
+  /* Used as TEXT on those grounds (.banner, badges, chips), so lightened. */
+  --warn: #e0b45f;
+  --ok: #3fbd85;
 }
 
 *,

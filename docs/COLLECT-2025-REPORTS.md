@@ -27,8 +27,9 @@ URL in a document survives it.
 2. **The nightly cron is switched off, and that is deliberate.** It mails only
    when `REMINDERS_AUTOMATIC` is exactly `"on"` in `wrangler.toml`. It is set
    nowhere. Nothing goes out unless a person presses a button. If you later
-   turn it on, it will mail at 14 days, 3 days and 0 days before a due date,
-   then weekly for ever, at about 2am Central.
+   turn it on, it will send each grantee's first email the night after the
+   request is created, then reminders at 14 days, 3 days and 0 days before
+   the due date, then weekly for 13 weeks after it, at about 2am Central.
 3. **Those thirteen addresses came off a spreadsheet and have never been
    confirmed.** The first letter is how you find out which ones are dead. Watch
    it go out; do not schedule it and leave.
@@ -106,8 +107,7 @@ report. Avoid a date inside two weeks.
 
 ## Step 4 — Dry run. **The number must be 13.**
 
-Go to **More ▾ → Programs** (`/configuration`) → **Ask past grantees for an
-update**.
+Go to **More ▾ → Programs** (`/configuration`) → **Ask grantees for a report**.
 
 Set the window to `2025-01-01` – `2025-12-31`, enter the due date from step 3,
 and press **Show me what this would do**. That is the dry run: it writes nothing.
@@ -120,7 +120,7 @@ and press **Show me what this would do**. That is the dry run: it writes nothing
 
 Do not press **Ask 13 organizations** until the number is 13.
 
-> **Do not press "Generate obligations from award terms"** on the Reports screen.
+> **Do not press "Advanced: create report schedules from grant dates"** on the Reports screen.
 > It sits near this and sounds like the same thing. It is not: it has no dry
 > run, it writes immediately, and it generates periods dated from the award
 > term — which for 2025 grants is already in the past. The ask in this step
@@ -201,9 +201,14 @@ addresses are dead and follow up by phone.
 
 ## Step 8 — Chase
 
-With the cron off, chasing is manual: come back to `/reporting` and repeat
-steps 6 and 7 when you want another round. The panel will tell you who has
-already been written to today, and no one is mailed twice in a day regardless.
+The first email goes out the day you press Send, whatever the due date.
+After that, with the cron off, chasing is manual: come back to `/reporting`
+and press **Preview today's emails**. It lists only people due something
+today: a first email nobody has had yet, or a reminder on one of the
+reminder days (14, 3 and 0 days before the due date, then weekly for 13
+weeks after it). Each line says which, and when the next reminder falls.
+If the preview is empty, nobody is due an email today. No one is mailed
+twice in a day regardless.
 
 Rows go red when a report is past its due date.
 

@@ -21,7 +21,7 @@ and nobody was told.
 | 1 | **Pull, then deploy**: `git pull` then `npm run deploy:production` (alerts, the revisions fix, sign-in and phone fixes) | You |
 | 2 | Set `HEARTBEAT_URL` (see `docs/SECRETS.md`) | You, optional |
 | 3 | Apply the v2 questions and publish the form (§2.1a, §2.1b), **before** the first grantee answers | You |
-| 4 | Pick the due date, then **Ask past grantees for an update** (`docs/COLLECT-2025-REPORTS.md`) | You |
+| 4 | Pick the due date, then **Ask grantees for a report** (`docs/COLLECT-2025-REPORTS.md`) | You |
 | 5 | Ask Amanda to sign in once | You |
 | 6 | DMARC `np=reject`, then `p=quarantine` — two months of reports now exist | You, DNS |
 | 7 | Restore drill (`docs/RESTORE.md`), due about January | You + Claude |

@@ -22,6 +22,7 @@
  */
 
 import { useCallback, useState } from 'react';
+import { blurOnWheel } from './numberInput';
 import type { FormEvent, ReactElement } from 'react';
 import { ApiError, api } from './api';
 import type { CycleRow } from './api';
@@ -98,6 +99,7 @@ export function NewProgram({ onChanged }: { onChanged: () => void }): ReactEleme
             <input
               id="program-fiscal-year"
               type="number"
+              onWheel={blurOnWheel}
               inputMode="numeric"
               min={2000}
               max={2200}
@@ -243,6 +245,7 @@ export function NewCycle({
           <input
             id={`cycle-grace-${programId}`}
             type="number"
+            onWheel={blurOnWheel}
             inputMode="numeric"
             min={0}
             max={720}

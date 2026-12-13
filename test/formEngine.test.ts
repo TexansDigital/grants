@@ -3,6 +3,7 @@ import { db, ctxFor, adminSession } from './helpers';
 import { seedProgram, publishFormDefinition } from '../src/seed/seedProgram';
 import { INSPIRE_CHANGE } from '../src/seed/inspireChange';
 import { validateSubmission, lintFormDefinition, allFields } from '../src/lib/forms';
+import { asSubject } from '../src/lib/fieldTypes';
 import { loadFormDefinition } from '../src/lib/loadForm';
 import { assertUniversalCoverage, assertNoDuplicateTargets } from '../src/lib/mapsTo';
 import { newId } from '../src/lib/ids';
@@ -196,6 +197,17 @@ describe('form loading and validation', () => {
       expect(e.message).toBe(`\u201C${labels.get(e.field)}\u201D is required.`);
     }
     expect(required.some((e) => /\? is required\.$/.test(e.message))).toBe(false);
+  });
+
+  it('quotes a label that is a whole sentence, so no message reads ". is required."', () => {
+    for (const label of [
+      'Summarize the project and its past impact.',
+      'How many people did this grant serve?',
+      'Counties served:',
+    ]) {
+      expect(asSubject(label)).toBe(`\u201C${label}\u201D`);
+    }
+    expect(asSubject('Organization name')).toBe('Organization name');
   });
 
   it('refuses to PUBLISH a form that does not collect the universal set', async () => {

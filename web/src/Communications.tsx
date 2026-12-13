@@ -260,13 +260,32 @@ export function Communications({ cycleId, onBack }: Props): ReactElement {
                         type="button"
                         className="btn small"
                         disabled={busy === r.applicationId || r.awardedAmountCents === null}
-                        onClick={() =>
+                        onClick={() => {
+                          /*
+                           * ASKED, naming who, how much and the embargo. It
+                           * sent on one click, and with no announcement date
+                           * the letter carries no embargo line -- grantees told
+                           * on Tuesday post on Tuesday (2026-12 review).
+                           */
+                          const ok = window.confirm(
+                            `Send the award letter to ${r.organizationName}` +
+                              (r.awardedAmountCents !== null
+                                ? ` for ${formatCents(r.awardedAmountCents)}`
+                                : '') +
+                              '?\n\n' +
+                              (r.announcementDate
+                                ? `It asks them to keep it quiet until ${formatDayShort(r.announcementDate)}.`
+                                : 'WARNING: this award has no announcement date, so the letter ' +
+                                  'carries no embargo. They may announce it as soon as it arrives.') +
+                              '\n\nThis cannot be unsent.',
+                          );
+                          if (!ok) return;
                           void act(
                             r.applicationId,
                             () => api.notifyAward(r.applicationId),
                             `Sent to ${r.organizationName}.`,
-                          )
-                        }
+                          );
+                        }}
                       >
                         Send award letter
                       </button>

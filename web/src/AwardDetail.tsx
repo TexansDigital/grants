@@ -340,11 +340,34 @@ export function AwardDetail({ awardId, onNavigate }: Props): ReactElement {
             ))}
           </ul>
         ) : data.whyNoReports === 'no_term_dates' ? (
-          <p className="empty-reason">
-            Nothing has been asked of this grantee, and nothing can be until this grant has a
-            start and end date. Report periods are generated from the grant period. Add the dates
-            with <strong>Amend this award</strong> below, then come back.
-          </p>
+          /*
+           * TWO ROUTES, and the usual one first. This used to say nothing
+           * could be asked until the grant had dates -- false for every
+           * imported 2025 grant, which the program-wide ask covers with no
+           * dates at all. Staff following it would have filed thirteen
+           * amendments, each in the audit trail, to do what one button does.
+           * Found by the 2026-12 usability review.
+           */
+          <>
+            <p className="empty-reason">
+              Nothing has been asked of this grantee yet. To ask for a report by a date you choose,
+              use <strong>Ask grantees for a report</strong> on the program page &mdash; that is
+              how past grants are asked, and it needs no grant dates.
+            </p>
+            <p>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => onNavigate('/configuration')}
+              >
+                Go to the program page
+              </button>
+            </p>
+            <p className="meta">
+              To have reports scheduled automatically from the grant period instead, add a start
+              and end date with <strong>Amend this award</strong> below.
+            </p>
+          </>
         ) : (
           <>
             <p className="empty-reason">

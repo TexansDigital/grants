@@ -83,6 +83,8 @@ export interface DueReport {
   dueDate: string;
   status: string;
   opensAt: string | null;
+  /** Letters that reached somebody for this report. 0 means never asked. */
+  reminderCount: number;
 }
 
 export interface ReminderRun {
@@ -156,6 +158,53 @@ export function isReminderDay(dueIso: string, nowIsoStr: string): boolean {
 }
 
 /**
+ * Is a letter about this report due today?
+ *
+ * THE FIRST LETTER GOES THE FIRST TIME ANYBODY LOOKS, the ladder governs every
+ * one after it. Until 2026-12 this was `isReminderDay` alone, which meant a
+ * report requested today, due in 45 days, could not be asked for: the preview
+ * said "nobody is due a reminder today", the Send button never appeared, and
+ * the first a nonprofit heard of a report was the 14-day reminder -- a
+ * reminder about a request nobody had made. The staff guide had to tell the
+ * Foundation to wait for a rung day before starting.
+ *
+ * "Never asked" is `reminder_count = 0`, which counts letters a provider
+ * ACCEPTED (see `stampReminded`). A letter that was suppressed or refused
+ * leaves it at 0, so the next run tries again -- the right answer, since
+ * nobody was told. Still bounded by the stop: a report three months late that
+ * nobody ever chased is a phone call, the same as one chased twelve times.
+ *
+ * PURE, like `isReminderDay`, and the ONE selector the plan and the send both
+ * use: if they disagreed, the preview would show one set of letters and the
+ * send would mail another.
+ */
+export function letterDueToday(
+  report: { dueDate: string; reminderCount: number },
+  nowIsoStr: string,
+): boolean {
+  if (report.reminderCount === 0)
+    return daysUntil(report.dueDate, nowIsoStr) >= -OVERDUE_STOP_AFTER_DAYS;
+  return isReminderDay(report.dueDate, nowIsoStr);
+}
+
+/**
+ * The next day the ladder will write about this report, after today, as a
+ * calendar day (YYYY-MM-DD), or null when the ladder has run out.
+ *
+ * Shown beside each letter in the preview, so "what happens after I press
+ * Send" has an answer on the screen rather than in a file nobody reads.
+ */
+export function nextReminderDay(dueIso: string, nowIsoStr: string): string | null {
+  const start = Date.parse(nowIsoStr);
+  const horizon = daysUntil(dueIso, nowIsoStr) + OVERDUE_STOP_AFTER_DAYS;
+  for (let d = 1; d <= horizon; d++) {
+    const then = new Date(start + d * 86_400_000).toISOString();
+    if (isReminderDay(dueIso, then)) return then.slice(0, 10);
+  }
+  return null;
+}
+
+/**
  * Everything a grantee still owes and could file today.
  *
  * THREE EXCLUSIONS, each of which would otherwise produce a letter asking
@@ -179,6 +228,7 @@ export async function reportsOwed(
     .prepare(
       `SELECT rp.id AS reportPeriodId, rp.award_id AS awardId, rp.label,
               rp.due_date AS dueDate, rp.status, rp.opens_at AS opensAt,
+              rp.reminder_count AS reminderCount,
               w.organization_id AS organizationId,
               o.legal_name AS organizationName,
               p.name AS programName
@@ -263,6 +313,10 @@ export interface ReminderPlanOrg {
     /** Negative when the report is already late. */
     daysUntilDue: number;
     status: string;
+    /** No letter about this report has reached anybody yet. */
+    firstLetter: boolean;
+    /** The ladder's next day after today (YYYY-MM-DD), or null when it has ended. */
+    nextReminder: string | null;
   }[];
   /**
    * The actual letters, one per recipient address, as they would be sent.
@@ -419,7 +473,7 @@ export async function planReportReminders(
   const supportEmail =
     (env.EMAIL_REPLY_TO ?? "").trim() || "grants@houstontexansfoundation.org";
   const owed = await reportsOwed(env.DB, nowStr);
-  const dueToday = owed.filter((r) => isReminderDay(r.dueDate, nowStr));
+  const dueToday = owed.filter((r) => letterDueToday(r, nowStr));
 
   const byOrg = await recipients(env.DB, [
     ...new Set(dueToday.map((r) => r.organizationId)),
@@ -449,6 +503,8 @@ export async function planReportReminders(
         dueDate: r.dueDate,
         daysUntilDue: daysUntil(r.dueDate, nowStr),
         status: r.status,
+        firstLetter: r.reminderCount === 0,
+        nextReminder: nextReminderDay(r.dueDate, nowStr),
       })),
       /*
        * THE REAL LETTERS. Rendered here, by the same call the send makes, on
@@ -535,7 +591,7 @@ export async function runReportReminders(
   const nowStr = now.toISOString();
   const owed = await reportsOwed(env.DB, nowStr);
 
-  const dueToday = owed.filter((r) => isReminderDay(r.dueDate, nowStr));
+  const dueToday = owed.filter((r) => letterDueToday(r, nowStr));
   if (dueToday.length === 0) {
     return {
       outstanding: owed.length,

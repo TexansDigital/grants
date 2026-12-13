@@ -43,9 +43,14 @@ function formatScore(bp: number): string {
   return (bp / WEIGHT_ONE_BP).toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
-/** The part of an address before the @, so a wide table stays readable. */
+/**
+ * The whole address. It was the part before the @, to keep the table
+ * narrow -- and two different people at two organizations both appeared as
+ * MARIA.GONZALEZ, their scores and comments credited to one name (2026-12
+ * review). A wide column is cheaper than a misattributed score.
+ */
 function shortName(email: string): string {
-  return email.split('@')[0] ?? email;
+  return email;
 }
 
 export function DecisionPanel({
@@ -56,6 +61,7 @@ export function DecisionPanel({
   onDecided,
 }: Props): ReactElement | null {
   const [summary, setSummary] = useState<ScoreSummary | null>(null);
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [notes, setNotes] = useState('');
@@ -126,6 +132,16 @@ export function DecisionPanel({
         // and the API answers 404. Say nothing rather than render an error
         // that tells them a comparison exists.
         setSummary(null);
+        // ANY OTHER FAILURE IS SAID. A 500 here made the whole Reviews and
+        // Decision panel vanish, leaving an admin no way to decide and no
+        // reason why (2026-12 review).
+        if (!(e instanceof ApiError && e.status === 404)) {
+          setLoadFailed(
+            e instanceof ApiError && e.requestId
+              ? `The reviews and the decision could not be loaded. Reload to try again (reference ${e.requestId}).`
+              : 'The reviews and the decision could not be loaded. Reload to try again.',
+          );
+        }
       }
     },
     [applicationId],
@@ -138,6 +154,20 @@ export function DecisionPanel({
   }, [load]);
 
   async function decide(): Promise<void> {
+    /*
+     * CONFIRMED, because it is one-way and was one click: no dialog, no word
+     * that a review was still out (2026-12 review). Names the outcome and
+     * what is outstanding, in the sentence the admin agrees to.
+     */
+    const open = summary ? summary.reviewers.filter((r) => r.completedAt === null).length : 0;
+    const ok = window.confirm(
+      `Record this application as ${status.replace(/_/g, ' ')}?` +
+        (open > 0
+          ? `\n\n${open} review${open === 1 ? ' is' : 's are'} still not submitted and will not count.`
+          : '') +
+        '\n\nNo email is sent by this.',
+    );
+    if (!ok) return;
     setBusy(true);
     setError(null);
     setFieldErrors([]);
@@ -156,6 +186,15 @@ export function DecisionPanel({
     }
   }
 
+  if (loadFailed) {
+    return (
+      <section className="panel">
+        <p className="banner danger" role="alert">
+          {loadFailed}
+        </p>
+      </section>
+    );
+  }
   if (!summary) return null;
 
   const { reviewers, byCriterion, rubric } = summary;

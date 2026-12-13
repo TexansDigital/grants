@@ -241,6 +241,8 @@ function renderControl(
           // long organization name just stops typing. Length is enforced by
           // validation, which says what is wrong.
           maxLength={undefined}
+          autoComplete={autofillFor(field)}
+          inputMode={field.maps_to === 'ein' ? 'numeric' : undefined}
           onChange={(e) => onChange(e.target.value)}
         />
       );
@@ -499,4 +501,22 @@ function renderControl(
     default:
       return <p className="help">Unsupported field type.</p>;
   }
+}
+
+/**
+ * What the browser may autofill a short text field with (WCAG 1.3.5).
+ *
+ * From what the field IS -- its promotion target, then its key's ending --
+ * never from its label, which is per-program wording. A phone that can fill
+ * a name is a phone that does not make someone type it a fourth time.
+ */
+function autofillFor(field: { field_key: string; maps_to?: string | null }): string | undefined {
+  if (field.maps_to === 'organization_name') return 'organization';
+  const k = field.field_key;
+  if (/(^|_)first_name$/.test(k)) return 'given-name';
+  if (/(^|_)last_name$/.test(k)) return 'family-name';
+  if (/(^|_)job_title$/.test(k)) return 'organization-title';
+  if (/(^|_)salutation$/.test(k)) return 'honorific-prefix';
+  if (/(^|_)organization_name$/.test(k)) return 'organization';
+  return undefined;
 }

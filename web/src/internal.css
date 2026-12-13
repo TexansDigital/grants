@@ -1848,3 +1848,67 @@ tbody tr.band:hover {
   line-height: 1.5;
   color: var(--ink-2);
 }
+
+/* --- The report-round checklist ---------------------------------------------
+ *
+ * First thing under the program heading. Each step is a row: a mark, a
+ * title, one line of fact, and -- on the NEXT step only -- its one button.
+ * The marks are text plus a visually hidden word, so done/next/not-yet is not
+ * carried by colour alone.
+ */
+.round-checklist {
+  margin: var(--space-4) 0 var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.round-checklist h3 { margin-top: 0; }
+.round-steps {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.round-steps li {
+  display: grid;
+  grid-template-columns: 1.75rem 1fr;
+  gap: var(--space-2);
+  align-items: start;
+}
+.round-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--line-control);
+  font-weight: 700;
+  font-size: var(--step--1);
+}
+.round-steps .is-done .round-mark { color: var(--ok-ink); border-color: var(--ok-ink); }
+.round-steps .is-next .round-mark { color: var(--white); background: var(--blue-fill); border-color: var(--blue-fill); }
+.round-steps .is-waiting .round-title { color: var(--ink-2); font-weight: 400; }
+.round-title { margin: 0; font-weight: 600; color: var(--ink); }
+.round-body > p { margin: var(--space-1) 0 0; }
+.round-body .btn, .round-body .row-actions { margin-top: var(--space-2); }
+.round-steps .is-next {
+  padding: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border-left: 3px solid var(--blue);
+}
+
+/* Controls that are rarely right, closed by default. */
+details.advanced {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+details.advanced > summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}

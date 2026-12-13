@@ -54,7 +54,17 @@ export function ReportForm({ data, onBack }: Props): ReactElement {
     report.canFile ? reportDraftPathFor(report.id) : null,
   );
 
+  /*
+   * NOT ON MOUNT. Opening the report saved the answers it had just loaded,
+   * so an untouched form said "Saved just now" and the grants page flipped
+   * to "Carry on" for a report nobody had started (2026-12 review). The
+   * first run is the load, not an edit.
+   */
+  // Identity, not a first-render flag: the sync engine arrives a commit late,
+  // so a one-shot flag fires on the wrong render. Same rule as FormRenderer.
+  const initialValues = useRef(values);
   useEffect(() => {
+    if (values === initialValues.current) return;
     if (report.canFile) change(values);
   }, [change, values, report.canFile]);
 
@@ -138,8 +148,14 @@ export function ReportForm({ data, onBack }: Props): ReactElement {
           We have your {report.label.toLowerCase()} for the {award.program} grant. Nothing else
           is needed from you on this one.
         </p>
+        {/* Said, because it is true and it answers "do I have a record of
+            this?" -- the receipt carries every answer (granteeRoutes.ts). */}
+        <p>
+          A copy of everything you sent is on its way to the address you signed in with, so
+          you have a record.
+        </p>
         <p className="portal-meta">
-          If we have questions we will email the address you signed in with.
+          If we have questions we will email you at that address.
         </p>
         <div className="actions">
           <button type="button" className="btn" onClick={onBack}>

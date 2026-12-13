@@ -529,8 +529,20 @@ async function main() {
       '—',
     );
 
-    // ---- a decline without a reason ---------------------------------------
+    // ---- recording asks first ---------------------------------------------
+    // One-way and once one click; it now names the outcome and any review
+    // still out. Dismissing it records nothing.
     await pageA.locator('#decision-status').selectOption('declined');
+    let asked = '';
+    pageA.once('dialog', (d) => { asked = d.message(); void d.dismiss(); });
+    await pageA.getByRole('button', { name: 'Record decision' }).click();
+    await pageA.waitForTimeout(200);
+    check('recording a decision asks first, naming the outcome', asked.includes('as declined'), true);
+    check('and dismissing it records nothing', adminState.decisions.length, 0);
+    // Every later press in this run is confirmed.
+    pageA.on('dialog', (d) => void d.accept());
+
+    // ---- a decline without a reason ---------------------------------------
     await pageA.getByRole('button', { name: 'Record decision' }).click();
     await pageA.getByText('Say why this was declined.').waitFor();
     check(

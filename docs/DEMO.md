@@ -39,7 +39,7 @@ Three things about that row:
 
 ### 2. Give it something to report
 
-Ask past grantees for an update, window `2026-01-01` to `2026-12-31`, due a
+Ask grantees for a report, window `2026-01-01` to `2026-12-31`, due a
 few weeks out. The dry run will name Demo Nonprofit and skip the end-to-end
 test org with "this award has already been asked", which is worth seeing.
 

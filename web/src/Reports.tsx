@@ -23,6 +23,7 @@ import type {
   StaffReport,
 } from "./api";
 import { formatCents } from "../../src/lib/money";
+import { GRANTEE_OWES } from "../../src/lib/reportDue";
 import { formatDay } from "./reportWording";
 import { bandsFor } from "./reportBands";
 import type { BandKey } from "./reportBands";
@@ -343,7 +344,18 @@ export function Reports({
         nothing in between. Housekeeping belongs at the bottom of the room.
       */}
       {isAdmin && <TonightsReminders />}
-      {isAdmin && <GeneratePeriods />}
+      {/*
+        TUCKED AWAY, not deleted. It writes immediately with no preview, and
+        for the 2025 grants it creates the wrong obligations; it sat directly
+        under "Send" in the same style. Closed by default and labelled as what
+        it is.
+      */}
+      {isAdmin && (
+        <details className="advanced">
+          <summary>Advanced: create report schedules from grant dates</summary>
+          <GeneratePeriods />
+        </details>
+      )}
     </>
   );
 }
@@ -413,6 +425,11 @@ function ReportRow({
             <span className="meta strong" data-overdue="true">
               Not yet
             </span>
+          ) : (GRANTEE_OWES as readonly string[]).includes(r.status) ? (
+            /* Owed and never emailed: say so in every band, not only once it
+               is late. On the day of the ask all thirteen read "—" and looked
+               the same as reports that need nothing. */
+            <span className="meta">Not emailed yet</span>
           ) : (
             <span className="meta">&mdash;</span>
           )
@@ -982,7 +999,7 @@ function GeneratePeriods(): ReactElement {
           */}
           {state.kind === "working"
             ? "Working…"
-            : "Generate obligations from award terms (writes immediately, no preview)"}
+            : "Create report schedules from grant dates (saves immediately, no preview)"}
         </button>
       </div>
 
@@ -1213,7 +1230,7 @@ function TonightsReminders(): ReactElement {
         message:
           e instanceof ApiError
             ? e.message
-            : "Could not work out tonight\u2019s reminders.",
+            : "Could not work out who is due an email today.",
       });
     }
   }, [note]);
@@ -1221,7 +1238,7 @@ function TonightsReminders(): ReactElement {
   const send = useCallback(async (plan: ReminderPlan) => {
     const addresses = plan.wouldMail.flatMap((o) => o.recipients);
     const ok = window.confirm(
-      `Send ${plan.lettersWouldSend} reminder${plan.lettersWouldSend === 1 ? "" : "s"} now, to:\n\n` +
+      `Send ${plan.lettersWouldSend} email${plan.lettersWouldSend === 1 ? "" : "s"} now, to:\n\n` +
         `${addresses.join("\n")}\n\n` +
         (plan.note
           ? `Each letter carries your note:\n\n"${plan.note}"\n\n`
@@ -1264,7 +1281,13 @@ function TonightsReminders(): ReactElement {
   const stale = plan !== null && plan.note !== note.trim().slice(0, 600);
 
   return (
-    <div className="panel-decide">
+    <section className="panel-decide" id="email-grantees" aria-labelledby="email-grantees-heading">
+      <h3 id="email-grantees-heading">Email grantees</h3>
+      <p className="meta">
+        Preview shows every email that would go today: the first email about each report
+        newly requested, and reminders 14 days before, 3 days before, on the due date, and
+        weekly once late. Nothing is sent until you press Send.
+      </p>
       <div className="field">
         <label htmlFor="reminder-note">
           A note from the Foundation <span className="meta">(optional)</span>
@@ -1303,7 +1326,7 @@ function TonightsReminders(): ReactElement {
             ? "Working\u2026"
             : plan
               ? "Preview again"
-              : "Preview the letters"}
+              : "Preview today\u2019s emails"}
         </button>
       </div>
 
@@ -1317,9 +1340,9 @@ function TonightsReminders(): ReactElement {
         <div role="status">
           <p className="meta">
             {plan.lettersWouldSend === 0
-              ? "Nobody is due a reminder today. Reminders go out 14 days before a " +
-                "report is due, 3 days before, on the day, and weekly once it is late."
-              : `${plan.lettersWouldSend} letter${plan.lettersWouldSend === 1 ? "" : "s"} to ` +
+              ? "Nobody is due an email today. Everyone asked has had their first email, " +
+                "and today is not a reminder day for any of them."
+              : `${plan.lettersWouldSend} email${plan.lettersWouldSend === 1 ? "" : "s"} to ` +
                 `${plan.wouldMail.length} organization${plan.wouldMail.length === 1 ? "" : "s"}. ` +
                 "Nothing has been sent."}
           </p>
@@ -1351,7 +1374,12 @@ function TonightsReminders(): ReactElement {
                   <span className="what">
                     {o.recipients.join(", ")} &mdash;{" "}
                     {o.reports
-                      .map((r) => `${r.label} (${dueWording(r.daysUntilDue)})`)
+                      .map(
+                        (r) =>
+                          `${r.label} (${dueWording(r.daysUntilDue)}; ` +
+                          `${r.firstLetter ? "first email" : "reminder"}` +
+                          `${r.nextReminder ? `, next reminder ${formatDay(r.nextReminder)}` : ", no more reminders after this"})`,
+                      )
                       .join("; ")}
                   </span>
                   {/*
@@ -1479,7 +1507,7 @@ function TonightsReminders(): ReactElement {
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

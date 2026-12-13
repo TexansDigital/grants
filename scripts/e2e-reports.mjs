@@ -519,8 +519,8 @@ async function main() {
 
       // ---- housekeeping is last -------------------------------------------
       const order = await page.evaluate(() => {
-        const btn = [...document.querySelectorAll('button')].find((b) =>
-          b.textContent.includes('Generate obligations from award terms'),
+        const btn = [...document.querySelectorAll('summary')].find((b) =>
+          b.textContent.includes('Advanced: create report schedules from grant dates'),
         );
         const table = document.querySelector('table');
         return btn && table

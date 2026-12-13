@@ -1220,6 +1220,11 @@ export const api = {
       `/api/programs/${encodeURIComponent(programId)}/request-updates`,
       { method: "POST", body },
     ),
+  reportRound: (programId: string, signal?: AbortSignal) =>
+    get<ReportRoundStatus>(
+      `/api/programs/${encodeURIComponent(programId)}/report-round`,
+      signal,
+    ),
   buildReportForm: (programId: string) =>
     request<{ formDefinitionId: string; version: number; fieldCount: number }>(
       `/api/programs/${encodeURIComponent(programId)}/report-form`,
@@ -1473,6 +1478,27 @@ export interface RequestUpdatesResult {
  * What tonight's reminder run would do. Mirrors ReminderPlan in
  * src/lib/reportReminders.ts.
  */
+/**
+ * Where a program's report round stands. Mirrors ReportRoundStatus in
+ * src/lib/reportRound.ts. Counts only.
+ */
+export interface ReportRoundStatus {
+  grants: number;
+  metricsChangedSinceForm: boolean | null;
+  metrics: number;
+  reports: {
+    total: number;
+    owed: number;
+    neverEmailed: number;
+    waitingForForm: number;
+    filed: number;
+    accepted: number;
+    waived: number;
+    organizationsWithNoContact: number;
+    nextDue: string | null;
+  };
+}
+
 export interface ReminderPlanOrg {
   organizationId: string;
   organizationName: string;
@@ -1486,6 +1512,10 @@ export interface ReminderPlanOrg {
     /** Negative when the report is already late. */
     daysUntilDue: number;
     status: string;
+    /** No letter about this report has reached anybody yet. */
+    firstLetter: boolean;
+    /** The schedule's next day after today (YYYY-MM-DD), or null when it has ended. */
+    nextReminder: string | null;
   }[];
   /**
    * The letters themselves, one per recipient, exactly as they would be sent.

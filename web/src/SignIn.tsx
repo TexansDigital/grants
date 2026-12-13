@@ -82,7 +82,12 @@ export function SignIn({
     async (e: FormEvent) => {
       e.preventDefault();
       const address = email.trim();
-      if (address === '') return;
+      /* Said rather than disabled: a greyed-out button explains nothing, and
+         somebody who pressed it got no answer at all (GOV.UK pattern). */
+      if (address === '') {
+        setState({ kind: 'error', message: 'Enter the email address the Foundation wrote to.' });
+        return;
+      }
       /*
        * A BASIC SHAPE CHECK, and only that. The server answers every address
        * with the same "if it is on file" reply -- deliberately, so this page
@@ -226,7 +231,7 @@ export function SignIn({
           <button
             type="submit"
             className="btn"
-            disabled={state.kind === 'sending' || email.trim() === ''}
+            disabled={state.kind === 'sending'}
           >
             {state.kind === 'sending' ? 'Sending…' : 'Email me a link'}
           </button>

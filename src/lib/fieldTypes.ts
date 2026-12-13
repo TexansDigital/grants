@@ -186,7 +186,12 @@ function words(s: string): number {
 /** A field label, made fit to start a sentence. See its one use below. */
 export function asSubject(label: string): string {
   const t = label.trim();
-  return /[?:]$/.test(t) ? `\u201C${t}\u201D` : t;
+  /*
+   * A label that is a whole sentence -- ending ?, : or . -- is quoted, or the
+   * message runs two sentences together: "...past impact. is required."
+   * The full stop was missed when ? and : were handled (2026-12 review).
+   */
+  return /[?:.]$/.test(t) ? `\u201C${t}\u201D` : t;
 }
 
 function textLimits(value: string, v: FieldValidation, label: string): string | null {
@@ -649,11 +654,11 @@ export function validateUploadIntent(
   if (!allowed.includes(mimeType)) {
     return {
       ok: false,
-      message: `${field.label} must be ${describeAllowed(allowed)}.`,
+      message: `${asSubject(field.label)} must be ${describeAllowed(allowed)}.`,
     };
   }
   if (!Number.isInteger(intent.sizeBytes) || intent.sizeBytes <= 0) {
-    return { ok: false, message: `${field.label} could not be read. Try uploading again.` };
+    return { ok: false, message: `${asSubject(field.label)} could not be read. Try uploading again.` };
   }
   if (intent.sizeBytes > maxBytes) {
     return {

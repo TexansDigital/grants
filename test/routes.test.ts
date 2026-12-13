@@ -794,3 +794,20 @@ describe('merging duplicate organizations, over HTTP', () => {
     expect(row!.status).toBe('active');
   });
 });
+
+describe('the report-round checklist, over HTTP', () => {
+  it('answers an admin with counts and refuses a reviewer', async () => {
+    const programId = newId();
+    await makeUser('round-a@texans.com', 'admin');
+    await makeUser('round-r@texans.com', 'reviewer');
+
+    const refused = await call(`/api/programs/${programId}/report-round`, await mint('round-r@texans.com'));
+    expect(refused.status).toBe(403);
+
+    const ok = await call(`/api/programs/${programId}/report-round`, await mint('round-a@texans.com'));
+    expect(ok.status).toBe(200);
+    const body = await ok.json<{ grants: number; reports: { total: number } }>();
+    expect(body.grants).toBe(0);
+    expect(body.reports.total).toBe(0);
+  });
+});

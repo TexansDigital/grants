@@ -161,15 +161,16 @@ function AwardsImportPanel(): ReactElement {
             that action finds nothing and does nothing, having just been
             named as the thing standing between a grantee and ever being asked.
 
-            The route for an award with no term is "Ask past grantees for an
-            update", which takes a due date instead of deriving one.
+            The route for an award with no term is "Ask grantees for a report"
+            (renamed 2026-12), which takes a due date instead of deriving one.
           */}
           <p className="meta">
-            Nobody is asked for anything yet. For historic grants — the usual
-            case — use <strong>Ask past grantees for an update</strong>, in the program's own section above,
-            which takes a due date. Only where these grants carry a term does Grants →
-            Reports → <strong>Generate obligations from award terms</strong> build a schedule from
-            it, and it writes immediately with no preview.
+            Nobody is asked for anything yet. Next, follow the checklist at the top of the
+            program: for historic grants — the usual case — that means{' '}
+            <strong>Ask grantees for a report</strong>, which takes a due date. Only where these
+            grants carry a start and end date does Grants → Reports →{' '}
+            <strong>Advanced: create report schedules from grant dates</strong> build a schedule
+            from them, and it saves immediately with no preview.
           </p>
         </div>
       )}

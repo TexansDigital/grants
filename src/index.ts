@@ -21,11 +21,12 @@ import { AppError, logError, notFound, toErrorResponse, validationFailed } from 
 import { nowIso, formatInZone } from './lib/time';
 import { scheduledBackup } from './lib/backup';
 import { runReportReminders, planReportReminders, runRemindersNow } from './lib/reportReminders';
+import { reportRoundStatus } from './lib/reportRound';
 import { runAlertDigest } from './lib/alerts';
 import { securityHeaders, htmlHeaders } from './lib/httpHeaders';
 import { readSessionCookie, resolveSession } from './lib/sessions';
 import {
-  requestSignInLink, renderVerifyInterstitial, completeSignIn, signOutRoute,
+  requestSignInLink, renderVerifyInterstitial, completeSignIn, signOutRoute, notFoundPage,
 } from './lib/authRoutes';
 import { submitEligibility } from './lib/eligibility';
 import { listOpenCycles, readPublicForm } from './lib/publicRoutes';
@@ -1108,6 +1109,18 @@ const routes: readonly Route[] = [
       if (!into) throw validationFailed([{ field: 'into', message: 'Name the surviving record.' }]);
       return json(await applyMerge(env.DB, ctx, session, into, params.id!), ctx);
     },
+  },
+
+  /*
+   * WHERE THE REPORT ROUND STANDS, for the checklist on the Programs screen.
+   * Counts only, read-only, admin-only like the controls it sits beside.
+   */
+  {
+    method: 'GET',
+    path: '/api/programs/:id/report-round',
+    roles: ADMIN_ONLY,
+    handler: async ({ env, ctx, params }) =>
+      json(await reportRoundStatus(env.DB, params.id!), ctx),
   },
 
   // ---- report forms, built from a program's metrics -------------------------
@@ -2502,13 +2515,36 @@ async function guardExternalPayload(response: Response): Promise<Response> {
   return response;
 }
 
+/** A browser navigating to a page: GET or HEAD, outside /api/, accepting HTML. */
+function wantsPage(request: Request): boolean {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+  if (new URL(request.url).pathname.startsWith('/api/')) return false;
+  return (request.headers.get('accept') ?? '').includes('text/html');
+}
+
 export default {
   async fetch(request: Request, env: Env, _executionCtx: ExecutionContext): Promise<Response> {
     const ctx = buildContext(request);
     try {
       return await dispatch(request, env, ctx);
     } catch (err) {
-      return await toErrorResponse(err, env, ctx);
+      const res = await toErrorResponse(err, env, ctx);
+      /*
+       * A PERSON, NOT A CLIENT. Logged exactly as before by toErrorResponse;
+       * only the body changes, and only for a browser asking for a page.
+       * /api/ keeps its JSON whatever the Accept header says.
+       */
+      if (res.status === 404 && wantsPage(request)) {
+        return new Response(request.method === 'HEAD' ? null : notFoundPage(), {
+          status: 404,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store',
+            'x-request-id': res.headers.get('x-request-id') ?? ctx.requestId,
+          },
+        });
+      }
+      return res;
     }
   },
 

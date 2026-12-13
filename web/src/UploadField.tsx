@@ -239,9 +239,17 @@ export function UploadField({
           className="btn secondary upload-pick"
           aria-hidden="true"
         >
+          {/*
+            NAMED FOR WHAT THE FIELD TAKES. Every multi-file field said "Add
+            photos or video", including the one that asks for PDFs and
+            spreadsheets (2026-12 review). Only a field that accepts nothing
+            but images and video says so.
+          */}
           {value.length === 0
             ? maxFiles > 1
-              ? 'Add photos or video'
+              ? onlyMedia(field.validation?.allowed_mime)
+                ? 'Add photos or video'
+                : 'Add files'
               : 'Choose a file'
             : maxFiles > 1
               ? 'Add another'
@@ -268,5 +276,13 @@ export function UploadField({
         </div>
       )}
     </div>
+  );
+}
+
+/** True when every allowed type is an image or a video. */
+function onlyMedia(allowed: unknown): boolean {
+  if (!Array.isArray(allowed) || allowed.length === 0) return false;
+  return allowed.every(
+    (m) => typeof m === 'string' && (m.startsWith('image/') || m.startsWith('video/')),
   );
 }

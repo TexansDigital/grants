@@ -32,6 +32,7 @@ import { createAwardFromDecision } from '../src/lib/awards';
 import { buildReportForm } from '../src/lib/reportForm';
 import {
   runReportReminders, isReminderDay, reportsOwed, planReportReminders, runRemindersNow,
+  letterDueToday, nextReminderDay,
   REMIND_BEFORE_DAYS, OVERDUE_EVERY_DAYS, OVERDUE_STOP_AFTER_DAYS,
 } from '../src/lib/reportReminders';
 import { REPORT_REMINDER } from '../src/lib/emailTemplates';
@@ -107,10 +108,16 @@ async function granteeOwing(opts: {
   withForm?: boolean;
   withContact?: boolean;
   cancelled?: boolean;
+  /**
+   * Letters already accepted for this report. 0 is a report nobody has been
+   * asked for, which gets its first letter on any day; anything above is on
+   * the ladder.
+   */
+  asked?: number;
 }) {
   const {
     dueInDays, status = 'open', opensInDays = -1,
-    withForm = true, withContact = true, cancelled = false,
+    withForm = true, withContact = true, cancelled = false, asked = 0,
   } = opts;
 
   const p = await seedProgram(db, ctx(), { ...INSPIRE_CHANGE, slug: `rem-${++n}` });
@@ -178,13 +185,14 @@ async function granteeOwing(opts: {
   await db
     .prepare(
       `INSERT INTO report_periods (id, award_id, label, period_type, due_date, opens_at,
-         status, form_definition_id, created_at, updated_at)
-       VALUES (?,?, 'Final report', 'final', ?, ?, ?, ?, ?, ?)`,
+         status, form_definition_id, reminder_count, reminder_last_sent_at,
+         created_at, updated_at)
+       VALUES (?,?, 'Final report', 'final', ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       periodId, award.awardId, iso(dueInDays * DAY),
       opensInDays === null ? null : iso(opensInDays * DAY),
-      status, formId, now, now,
+      status, formId, asked, asked > 0 ? iso(-20 * DAY) : null, now, now,
     )
     .run();
 
@@ -630,8 +638,8 @@ describe('the plan for tonight', () => {
     expect(after.at, 'reminder_last_sent_at untouched').toBe(before.at);
   });
 
-  it('leaves an organization out on a day that is not a rung', async () => {
-    const g = await granteeOwing({ dueInDays: 10 });
+  it('leaves an organization out on a day that is not a rung, once it has been asked', async () => {
+    const g = await granteeOwing({ dueInDays: 10, asked: 1 });
 
     const plan = await planReportReminders(liveEnv(), admin);
 
@@ -768,9 +776,9 @@ describe('running the reminders now', () => {
   });
 
   it('accepts zero when there is genuinely nobody due, and reports it as not a failure', async () => {
-    // Owed, but not on a rung: the state production is in before any
-    // obligation exists, and the screen must not show it as an error.
-    await granteeOwing({ dueInDays: 10 });
+    // Owed, already asked, and not on a rung: the screen must not show
+    // "nobody is due today" as an error.
+    await granteeOwing({ dueInDays: 10, asked: 1 });
 
     const run = await runRemindersNow(liveEnv(), ctx(), admin, {
       expectLetters: 0,
@@ -1142,5 +1150,97 @@ describe("previewing and editing the letter before it goes", () => {
     const plan = await planReportReminders(mailEnv(), admin, { note: "x".repeat(5000) });
     expect(plan.note).toHaveLength(600);
     expect(plan.wouldMail[0]!.letters[0]!.text).toContain("x".repeat(600));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// THE FIRST LETTER
+//
+// Until 2026-12 only the ladder decided, so a report requested today and due
+// in 45 days could not be asked for at all: the preview said nobody was due,
+// the Send button never appeared, and the first a nonprofit heard was a
+// "reminder" 31 days later about a request nobody had made. The staff guide
+// had to tell the Foundation to hold the whole round for a rung day.
+// ---------------------------------------------------------------------------
+
+describe('the first letter about a report', () => {
+  const now = '2026-12-14T15:00:00.000Z';
+  const due = (days: number) => new Date(Date.parse(now) + days * DAY).toISOString();
+
+  it('is due on any day until somebody has been asked, and then the ladder decides', () => {
+    for (const d of [45, 30, 10, 1, 0, -1, -40]) {
+      expect(letterDueToday({ dueDate: due(d), reminderCount: 0 }, now), `never asked, ${d}`).toBe(true);
+    }
+    // Asked once: the same days are now governed by the ladder alone.
+    for (const d of [45, 30, 10, 1, -1, -40]) {
+      expect(letterDueToday({ dueDate: due(d), reminderCount: 1 }, now), `asked, ${d}`).toBe(false);
+    }
+    for (const d of [...REMIND_BEFORE_DAYS, -OVERDUE_EVERY_DAYS]) {
+      expect(letterDueToday({ dueDate: due(d), reminderCount: 1 }, now), `asked, rung ${d}`).toBe(true);
+    }
+  });
+
+  it('still stops: a report three months late that nobody chased is a phone call', () => {
+    expect(letterDueToday({ dueDate: due(-OVERDUE_STOP_AFTER_DAYS), reminderCount: 0 }, now)).toBe(true);
+    expect(letterDueToday({ dueDate: due(-(OVERDUE_STOP_AFTER_DAYS + 1)), reminderCount: 0 }, now)).toBe(false);
+  });
+
+  it('names the next day the ladder will write, and nothing once it has run out', () => {
+    // Due in 45 days: next is the 14-day rung, 31 days from now.
+    expect(nextReminderDay(due(45), now)).toBe(due(31).slice(0, 10));
+    // Due in 5 days: the 3-day rung.
+    expect(nextReminderDay(due(5), now)).toBe(due(2).slice(0, 10));
+    // Due today: a week late.
+    expect(nextReminderDay(due(0), now)).toBe(due(7).slice(0, 10));
+    // On the last weekly rung: nothing after it.
+    expect(nextReminderDay(due(-OVERDUE_STOP_AFTER_DAYS), now)).toBeNull();
+  });
+
+  it('appears in the preview on a day that is not a rung, marked as the first', async () => {
+    const g = await granteeOwing({ dueInDays: 45 });
+
+    const plan = await planReportReminders(liveEnv(), admin);
+    const mine = plan.wouldMail.find((o) => o.organizationId === g.orgId);
+
+    expect(mine, 'in the plan').toBeDefined();
+    expect(mine!.reports[0]!.firstLetter).toBe(true);
+    expect(mine!.reports[0]!.nextReminder).toBe(iso(31 * DAY).slice(0, 10));
+    expect(mine!.letters[0]!.subject).toMatch(/is due /);
+  });
+
+  it('is sent by the confirmed send the preview describes, and then waits for the ladder', async () => {
+    const g = await granteeOwing({ dueInDays: 45 });
+    const plan = await planReportReminders(liveEnv(), admin);
+
+    const run = await runRemindersNow(liveEnv(), ctx(), admin, {
+      expectLetters: plan.lettersWouldSend,
+      expectDigest: plan.digest,
+      fetcher: accepts,
+    });
+    expect(run.granteesMailed).toBe(1);
+    expect(await mailCount(g.granteeEmail!)).toBe(1);
+
+    const row = await db
+      .prepare(`SELECT reminder_count AS n FROM report_periods WHERE id = ?`)
+      .bind(g.periodId)
+      .first<{ n: number }>();
+    expect(row?.n).toBe(1);
+
+    // Tomorrow is not a rung, and they have been asked: nothing goes.
+    const tomorrow = iso(1 * DAY);
+    const later = await planReportReminders(liveEnv(), admin, { now: tomorrow });
+    expect(later.wouldMail.some((o) => o.organizationId === g.orgId)).toBe(false);
+  });
+
+  it('is tried again when the first attempt reached nobody', async () => {
+    const g = await granteeOwing({ dueInDays: 45 });
+
+    // No provider: recorded as suppressed, nothing left the building.
+    const quiet = await runReportReminders(mailEnv(), ctx(), new Date(), accepts);
+    expect(quiet.suppressed).toBe(1);
+    expect(quiet.granteesMailed).toBe(0);
+
+    const tomorrow = await planReportReminders(liveEnv(), admin, { now: iso(1 * DAY) });
+    expect(tomorrow.wouldMail.some((o) => o.organizationId === g.orgId)).toBe(true);
   });
 });

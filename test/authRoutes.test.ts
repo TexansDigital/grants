@@ -335,6 +335,27 @@ describe('completing sign-in', () => {
     expect(html).toContain('Request a new sign-in link');
   });
 
+  it('sends somebody still signed in on to their page when they reuse a link', async () => {
+    // The next day, or a second tab: the link is spent, the session is not.
+    const { token } = await signIn();
+    const first = await submit(token);
+    const cookie = (first.headers.get('set-cookie') ?? '').split(';')[0]!;
+
+    const again = await submit(token, { cookie });
+    expect(again.status).toBe(303);
+    expect(again.headers.get('location')).toBe('/reports');
+    // No new session is minted for a spent link.
+    expect(again.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('still refuses a spent link to somebody with no session, or a dead one', async () => {
+    const { token } = await signIn();
+    await submit(token);
+    const again = await submit(token, { cookie: `${SESSION_COOKIE}=not-a-real-session` });
+    expect(again.status).toBe(200);
+    expect(await again.text()).toContain('already been used');
+  });
+
   it('tells somebody holding an expired link what to do next', async () => {
     const res = await submit('a-token-that-was-never-issued');
     const html = await res.text();
@@ -723,5 +744,31 @@ describe('where a magic link lands somebody', () => {
       `SELECT subject FROM email_messages WHERE to_email = ? ORDER BY created_at DESC LIMIT 1`,
     ).bind(a.email).first<{ subject: string }>();
     expect(other!.subject).toBe('Sign in to your grant application');
+  });
+});
+
+describe('a browser asking for a page that does not exist', () => {
+  it('gets a page with somewhere to go, not raw JSON', async () => {
+    const res = await call('/reports-this-link-was-cut', {
+      headers: { accept: 'text/html,application/xhtml+xml', 'sec-fetch-site': 'none' },
+    });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    const html = await res.text();
+    expect(html).toContain("We can't find that page");
+    expect(html).toContain('href="/reports"');
+    expect(html).not.toContain('NOT_FOUND');
+  });
+
+  it('leaves the API speaking JSON whatever the browser accepts', async () => {
+    const res = await call('/api/no-such-thing', { headers: { accept: 'text/html' } });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('application/json');
+  });
+
+  it('leaves a non-browser client its JSON', async () => {
+    const res = await call('/no-such-page', { headers: { accept: 'application/json' } });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('application/json');
   });
 });

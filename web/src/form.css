@@ -60,6 +60,11 @@
    */
 }
 
+/* Sign out sits at the far edge: an action, unlike the subtitle above. */
+.masthead-signout {
+  margin-left: auto;
+}
+
 /* ---- layout -------------------------------------------------------------- */
 
 .shell {
@@ -730,7 +735,7 @@
 
 .banner {
   background: var(--warn-bg);
-  border: 1px solid #e8d5a8;
+  border: 1px solid var(--warn-line);
   border-radius: var(--radius);
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-5);
