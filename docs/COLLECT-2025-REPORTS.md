@@ -107,10 +107,11 @@ report. Avoid a date inside two weeks.
 
 ## Step 4 — Dry run. **The number must be 13.**
 
-Go to **More ▾ → Programs** (`/configuration`) → **Ask grantees for a report**.
+Go to **Grants → Reports** (`/reporting`) → **Start a report round** (below the
+list, above Email grantees). It moved there from Programs in 2026-12.
 
 Set the window to `2025-01-01` – `2025-12-31`, enter the due date from step 3,
-and press **Show me what this would do**. That is the dry run: it writes nothing.
+and press **Show me who would be asked**. That is the dry run: it writes nothing.
 
 **It must say 13 grants.** Not 12, not 14.
 
@@ -141,7 +142,7 @@ rows, status `open`, your due date.
 
 ## Step 6 — Read the letter before anyone gets it
 
-On `/reporting`, press **Preview the letters**.
+On `/reporting`, press **Preview today’s emails** in the **Email grantees** panel.
 
 This is the safety rail, and it is the best thing on the screen. It shows:
 
@@ -203,7 +204,7 @@ addresses are dead and follow up by phone.
 
 The first email goes out the day you press Send, whatever the due date.
 After that, with the cron off, chasing is manual: come back to `/reporting`
-and press **Preview today's emails**. It lists only people due something
+and press **Preview today’s emails**. It lists only people due something
 today: a first email nobody has had yet, or a reminder on one of the
 reminder days (14, 3 and 0 days before the due date, then weekly for 13
 weeks after it). Each line says which, and when the next reminder falls.
@@ -222,9 +223,9 @@ email, gets a sign-in link, and files. You will see the row move to
 
 Open the submission from `/reporting`. You can:
 
-- **Accept** it — the obligation is closed. Accepted is terminal; it cannot be
+- **Accept this report** — the obligation is closed. Accepted is terminal; it cannot be
   moved back.
-- **Send it back with notes** — the row becomes `revisions_requested` and the
+- **Send back with these notes** — the row becomes `revisions_requested` and the
   ball returns to the grantee.
 
 A report sitting in `submitted` is waiting on **you**, and is not counted
@@ -240,7 +241,11 @@ See `docs/IF-SOMETHING-IS-WRONG.md`.
 
 ## What this procedure does not cover
 
-- **Whether a letter was delivered.** No bounce or complaint handling exists.
+- **Whether a letter was delivered.** When our email provider refuses a send
+  outright, **To do** shows it as *Not delivered* and links to the organization,
+  where **Change sign-in email** fixes the address. A message the provider
+  accepts and that later bounces, lands in spam or is ignored is invisible to
+  this system: no bounce reports come back to it.
 - **Checking reported spend against the award.** Nothing compares the figure a
   grantee types to what was granted or paid.
 - **Exporting any of this for a board.** There is one aggregate CSV at

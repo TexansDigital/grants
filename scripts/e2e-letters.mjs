@@ -274,7 +274,13 @@ async function main() {
     );
     check(
       'every award letter has now gone out',
-      (await page.locator('body').innerText()).includes('All 2 award letters have gone out.'),
+      /*
+       * WAITED FOR, not read once. This text comes from a list that reloads
+       * after the action; a single read straight after it raced the reload
+       * and failed under load (full e2e run, 2026-12-13). Same fix in
+       * e2e-letters and e2e-coverage.
+       */
+      await page.getByText('All 2 award letters have gone out.').first().waitFor({ timeout: 10_000 }).then(() => true, () => false),
       true,
     );
 

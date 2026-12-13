@@ -198,7 +198,7 @@ export function NewCycle({
     return (
       <div className="actions">
         <button type="button" className="btn secondary small" onClick={() => setOpen(true)}>
-          New cycle<span className="sr-only"> for {programName}</span>
+          New application round<span className="sr-only"> for {programName}</span>
         </button>
       </div>
     );
@@ -206,11 +206,11 @@ export function NewCycle({
 
   return (
     <form onSubmit={submit} className="panel-decide">
-      <h4>New cycle for {programName}</h4>
+      <h4>New application round for {programName}</h4>
 
       <div className="form-grid">
         <label className="stack">
-          <span>Cycle name</span>
+          <span>Round name</span>
           <input
             id={`cycle-name-${programId}`}
             value={name}
@@ -274,7 +274,7 @@ export function NewCycle({
 
       {backwards && (
         <p className="error" role="alert">
-          The cycle closes before it opens.
+          The round closes before it opens.
         </p>
       )}
       {busy.kind === 'error' && (
@@ -289,13 +289,13 @@ export function NewCycle({
           className="btn"
           disabled={busy.kind === 'working' || !opensIso || !closesIso || backwards || name.trim() === ''}
         >
-          {busy.kind === 'working' ? 'Creating…' : 'Create cycle'}
+          {busy.kind === 'working' ? 'Creating…' : 'Create application round'}
         </button>
         <button type="button" className="btn secondary" onClick={() => setOpen(false)}>
           Cancel
         </button>
       </div>
-      <p className="meta">A new cycle is a draft. Nothing is public until it is opened.</p>
+      <p className="meta">A new round is a draft. Nothing is public until it is opened.</p>
     </form>
   );
 }

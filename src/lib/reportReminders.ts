@@ -85,6 +85,8 @@ export interface DueReport {
   opensAt: string | null;
   /** Letters that reached somebody for this report. 0 means never asked. */
   reminderCount: number;
+  /** When the last of those letters was accepted, ISO, or null. */
+  lastSentAt: string | null;
 }
 
 export interface ReminderRun {
@@ -194,6 +196,24 @@ export function letterDueToday(
  * Shown beside each letter in the preview, so "what happens after I press
  * Send" has an answer on the screen rather than in a file nobody reads.
  */
+/**
+ * Due a letter today, and not already sent one today.
+ *
+ * For To do only. The plan and the run deliberately still include a report
+ * emailed earlier today -- the run's idempotency key is what stops the second
+ * letter, and its `deduplicated` count is how a second press is reported. To
+ * do is asking a different question: is there anything left to send? A list
+ * that kept saying "12 due an email" after the 12 had gone would be ignored.
+ * "Today" is the UTC day, the same day the run's idempotency key uses.
+ */
+export function stillToEmailToday(
+  report: { dueDate: string; reminderCount: number; lastSentAt: string | null },
+  nowIsoStr: string,
+): boolean {
+  if (report.lastSentAt && report.lastSentAt.slice(0, 10) === nowIsoStr.slice(0, 10)) return false;
+  return letterDueToday(report, nowIsoStr);
+}
+
 export function nextReminderDay(dueIso: string, nowIsoStr: string): string | null {
   const start = Date.parse(nowIsoStr);
   const horizon = daysUntil(dueIso, nowIsoStr) + OVERDUE_STOP_AFTER_DAYS;
@@ -229,6 +249,7 @@ export async function reportsOwed(
       `SELECT rp.id AS reportPeriodId, rp.award_id AS awardId, rp.label,
               rp.due_date AS dueDate, rp.status, rp.opens_at AS opensAt,
               rp.reminder_count AS reminderCount,
+              rp.reminder_last_sent_at AS lastSentAt,
               w.organization_id AS organizationId,
               o.legal_name AS organizationName,
               p.name AS programName
@@ -249,7 +270,7 @@ export async function reportsOwed(
 }
 
 /** Who to write to for one organization: its active grantee accounts. */
-async function recipients(
+export async function recipients(
   db: D1Database,
   organizationIds: string[],
 ): Promise<Map<string, { id: string; email: string }[]>> {

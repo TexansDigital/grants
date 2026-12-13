@@ -283,6 +283,12 @@ describe('authorization on writes', () => {
       call(`/api/programs/${newId()}`, { method: 'PATCH', token: reviewerToken, body: { name: 'x' } }),
       call(`/api/programs/${newId()}`, { method: 'DELETE', token: reviewerToken }),
       call(`/api/cycles/${newId()}/open`, { method: 'POST', token: reviewerToken }),
+      // Moves an account's sign-in; an outside consultant must never hold that.
+      call(`/api/organizations/${newId()}/sign-ins/${newId()}/email`, {
+        method: 'POST',
+        token: reviewerToken,
+        body: { email: 'someone@example.org' },
+      }),
     ];
     for (const p of attempts) {
       const res = await p;

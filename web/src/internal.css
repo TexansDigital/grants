@@ -1920,3 +1920,43 @@ details.advanced > summary {
   display: flex;
   align-items: center;
 }
+
+/* Who can sign in, on an organization's page (2026-12). */
+.signin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.signin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+.signin-email {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.signin-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 28rem;
+}
+.signin-edit input {
+  font: inherit;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-control);
+  border-radius: 2px;
+  background: var(--surface, var(--bg));
+  color: inherit;
+}
+.signin-edit .actions-inline {
+  margin: 0;
+}

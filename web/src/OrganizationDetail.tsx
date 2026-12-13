@@ -18,7 +18,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { ApiError, api } from './api';
-import type { OrganizationOverview } from './api';
+import type { OrganizationOverview, SignInAccount } from './api';
 import { formatCents } from '../../src/lib/money';
 import { formatDay } from './reportWording';
 
@@ -51,6 +51,8 @@ function formatEin(ein: string | null): string {
 export function OrganizationDetail({ organizationId, onNavigate }: Props): ReactElement {
   const [data, setData] = useState<OrganizationOverview | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  // Bumped after an address change, so the page shows what is now true.
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const c = new AbortController();
@@ -64,7 +66,7 @@ export function OrganizationDetail({ organizationId, onNavigate }: Props): React
       }
     })();
     return () => c.abort();
-  }, [organizationId]);
+  }, [organizationId, reloadKey]);
 
   if (error) {
     return (
@@ -388,6 +390,166 @@ export function OrganizationDetail({ organizationId, onNavigate }: Props): React
           </div>
         )}
       </section>
+
+      <SignInsPanel
+        organizationId={data.id}
+        accounts={data.signIns}
+        onChanged={() => setReloadKey((k) => k + 1)}
+      />
     </>
+  );
+}
+
+/*
+ * WHO CAN SIGN IN, AND FIXING A WRONG ADDRESS (2026-12).
+ *
+ * Accounts, not contacts: an approved claim makes an account with no contact
+ * row, and a bounced report email is about the account's address. Changing
+ * one used to mean asking Adam to edit the database, which left the team
+ * nowhere to go when To do said "Our email did not reach them".
+ */
+function SignInsPanel({
+  organizationId,
+  accounts,
+  onChanged,
+}: {
+  organizationId: string;
+  accounts: SignInAccount[];
+  onChanged: () => void;
+}): ReactElement {
+  const [done, setDone] = useState<string | null>(null);
+  return (
+    <section className="panel" id="sign-ins" aria-labelledby="sign-ins-heading">
+      <div className="panel-head">
+        <h2 id="sign-ins-heading">Who can sign in</h2>
+        {accounts.length > 0 ? <span className="count">{accounts.length}</span> : null}
+      </div>
+      <p className="meta">
+        These addresses get sign-in links and report emails. If one is wrong or bounces, change it
+        here. The old address stops working straight away; nothing is emailed to either address.
+      </p>
+      {done ? (
+        <p className="meta strong" role="status">
+          {done}
+        </p>
+      ) : null}
+      {accounts.length === 0 ? (
+        <p className="empty-reason">
+          Nobody can sign in for this organization yet, so no report email can reach them.
+        </p>
+      ) : (
+        <ul className="signin-list">
+          {accounts.map((a) => (
+            <SignInRow
+              key={a.userId}
+              organizationId={organizationId}
+              account={a}
+              onChanged={(msg) => {
+                setDone(msg);
+                onChanged();
+              }}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function SignInRow({
+  organizationId,
+  account,
+  onChanged,
+}: {
+  organizationId: string;
+  account: SignInAccount;
+  onChanged: (message: string) => void;
+}): ReactElement {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const inputId = `new-email-${account.userId}`;
+
+  const save = async () => {
+    const next = value.trim().toLowerCase();
+    if (!next) {
+      setProblem('Enter the new address.');
+      return;
+    }
+    const ok = window.confirm(
+      `Change the sign-in address from ${account.email} to ${next}?\n\n` +
+        `${account.email} stops working immediately, and anyone signed in with it is signed out. ` +
+        'Nothing is emailed. Tell them yourself, or send them a report email from Reports.',
+    );
+    if (!ok) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const r = await api.changeSignInEmail(organizationId, account.userId, next);
+      setEditing(false);
+      setValue('');
+      onChanged(`Changed. ${r.account.email} is now the sign-in address; ${account.email} no longer works.`);
+    } catch (e) {
+      setProblem(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="signin-row">
+      <div>
+        <span className="signin-email">{account.email}</span>{' '}
+        <span className="meta">
+          {account.lastLoginAt ? `last signed in ${day(account.lastLoginAt)}` : 'never signed in'}
+        </span>
+      </div>
+      {editing ? (
+        <div className="signin-edit">
+          <label htmlFor={inputId}>New sign-in email</label>
+          <input
+            id={inputId}
+            type="email"
+            autoComplete="off"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? `${inputId}-problem` : undefined}
+          />
+          {problem ? (
+            <p id={`${inputId}-problem`} className="meta strong" role="alert" data-overdue="true">
+              {problem}
+            </p>
+          ) : null}
+          <p className="actions-inline">
+            <button type="button" className="btn small" disabled={busy} onClick={() => void save()}>
+              {busy ? 'Saving…' : 'Save new address'}
+            </button>{' '}
+            <button
+              type="button"
+              className="btn small secondary"
+              disabled={busy}
+              onClick={() => {
+                setEditing(false);
+                setProblem(null);
+                setValue('');
+              }}
+            >
+              Cancel
+            </button>
+          </p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="btn small secondary"
+          onClick={() => setEditing(true)}
+          aria-label={`Change sign-in email for ${account.email}`}
+        >
+          Change sign-in email
+        </button>
+      )}
+    </li>
   );
 }

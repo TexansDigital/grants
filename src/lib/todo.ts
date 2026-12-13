@@ -32,30 +32,13 @@ import { reportPortfolio } from './reportAdmin';
 import { listClaims } from './granteeClaims';
 import { filesDueWithin } from './retention';
 import { GRANTEE_OWES } from './reportDue';
+import { reportsOwed, recipients, stillToEmailToday } from './reportReminders';
+import { reportRoundStatus } from './reportRound';
+import { dataHealth } from './dataHealth';
 
-/**
- * How loudly an item asks.
- *
- * Three, not five. The point of the screen is a person glancing at it between
- * other work, and a scale finer than "now / soon / keep an eye on it" asks
- * them to rank things the software cannot rank for them.
- */
-export type Urgency = 'now' | 'soon' | 'watch';
-
-export interface TodoItem {
-  /** Stable within a kind. Used as a React key and nothing else. */
-  id: string;
-  kind: 'claim' | 'report_filed' | 'report_overdue' | 'report_due' | 'files_due';
-  /** Who this is about. An organization name, almost always. */
-  title: string;
-  /** One line saying what is being asked of the reader. */
-  detail: string;
-  /** Where to go. Null when the thing has no screen of its own yet. */
-  href: string | null;
-  /** ISO, for ordering within an urgency. Null sorts last. */
-  dueAt: string | null;
-  urgency: Urgency;
-}
+import type { TodoItem, Urgency } from './todoTypes';
+import { TODO_LINKS } from './todoLinks';
+export type { TodoItem, Urgency } from './todoTypes';
 
 const URGENCY_ORDER: Record<Urgency, number> = { now: 0, soon: 1, watch: 2 };
 
@@ -144,7 +127,7 @@ export async function todo(
       kind: 'claim',
       title: c.organizationName,
       detail: `${c.contactName} says we funded them${c.grantYear ? ` in ${c.grantYear}` : ''}. Find the grant and connect them, or decline.`,
-      href: '/past-grantees',
+      href: TODO_LINKS.claims,
       dueAt: c.createdAt,
       urgency: 'now',
     });
@@ -162,7 +145,7 @@ export async function todo(
         kind: 'report_filed',
         title: r.organizationName,
         detail: `Filed their ${r.label.toLowerCase()}. Read it and accept, or ask for more.`,
-        href: `/reporting?report=${encodeURIComponent(r.reportPeriodId)}`,
+        href: TODO_LINKS.report(r.reportPeriodId),
         dueAt: r.submittedAt,
         urgency: 'now',
       });
@@ -204,7 +187,7 @@ export async function todo(
         kind: 'report_overdue',
         title: r.organizationName,
         detail: `${r.label} was due ${r.dueDate.slice(0, 10)} — ${plural(Math.abs(r.daysUntilDue), 'day', 'days')} ago.${unasked}`,
-        href: `/reporting?report=${encodeURIComponent(r.reportPeriodId)}`,
+        href: TODO_LINKS.report(r.reportPeriodId),
         dueAt: r.dueDate,
         urgency: 'now',
       });
@@ -214,7 +197,7 @@ export async function todo(
         kind: 'report_due',
         title: r.organizationName,
         detail: `${r.label} is due in ${plural(r.daysUntilDue, 'day', 'days')}.${unasked}`,
-        href: `/reporting?report=${encodeURIComponent(r.reportPeriodId)}`,
+        href: TODO_LINKS.report(r.reportPeriodId),
         dueAt: r.dueDate,
         // An unasked report due inside the horizon is 'now', not 'soon': the
         // thing that has to happen is ours, and it has to happen before the
@@ -236,10 +219,118 @@ export async function todo(
       kind: 'files_due',
       title: f.organization_name,
       detail: `${f.filename} is due for destruction ${f.effective_due_at.slice(0, 10)}.`,
-      href: '/retention',
+      href: TODO_LINKS.retention,
       dueAt: f.effective_due_at,
       urgency: 'soon',
     });
+  }
+
+  /*
+   * WORK THAT EXISTS ONLY ON A CALENDAR, OR ONLY OUTSIDE THE APP (2026-12).
+   *
+   * Everything above is a row somebody can see by opening a tab. These three
+   * were not: a reminder due today, a report form built and never published,
+   * a grantee whose mail server refused us. Each was a job the team had to
+   * remember, or hear about from Adam -- and the 2026-12 review found that
+   * every "where do I go?" in this project was one of those. If it is not on
+   * this list, nobody should have to remember it. Admin only: each one leads
+   * to an admin screen.
+   */
+  if (isAdmin) {
+    const [owed, programs, health] = await Promise.all([
+      reportsOwed(db, nowIso),
+      db
+        .prepare(`SELECT id, name FROM programs WHERE deleted_at IS NULL ORDER BY name`)
+        .all<{ id: string; name: string }>()
+        .then((r) => r.results ?? []),
+      dataHealth(db, session, { now: nowIso, only: ['email_undeliverable'] }),
+    ]);
+
+    /*
+     * ONE ROW FOR THE WHOLE SEND, not one per grantee. The job is one job --
+     * open the panel, read, press Send -- and thirteen rows saying the same
+     * thing would bury the claim sitting under them.
+     */
+    const toEmail = owed.filter((r) => stillToEmailToday(r, nowIso));
+    if (toEmail.length > 0) {
+      const orgIds = [...new Set(toEmail.map((r) => r.organizationId))];
+      const people = await recipients(db, orgIds);
+      const reachable = orgIds.filter((id) => (people.get(id) ?? []).length > 0);
+      const unreachable = orgIds.length - reachable.length;
+      const firsts = new Set(
+        toEmail.filter((r) => r.reminderCount === 0).map((r) => r.organizationId),
+      );
+      const firstCount = reachable.filter((id) => firsts.has(id)).length;
+      const reminderCount = reachable.length - firstCount;
+      const parts: string[] = [];
+      if (firstCount > 0) parts.push(plural(firstCount, 'first email', 'first emails'));
+      if (reminderCount > 0) parts.push(plural(reminderCount, 'reminder', 'reminders'));
+      const what =
+        reachable.length > 0
+          ? `${plural(reachable.length, 'grantee is', 'grantees are')} due an email about their report today (${parts.join(', ')}). Nothing goes until you read the list and press Send.`
+          : 'Reports are due an email today, but nobody at those organizations can be written to.';
+      const noContact =
+        unreachable > 0 && reachable.length > 0
+          ? ` ${plural(unreachable, 'organization has', 'organizations have')} nobody to write to.`
+          : '';
+      items.push({
+        id: 'emails:today',
+        kind: 'emails_due',
+        title: 'Grant report emails',
+        detail: what + noContact,
+        href: TODO_LINKS.emailGrantees,
+        dueAt: nowIso,
+        urgency: 'now',
+      });
+    }
+
+    /*
+     * A FORM STANDING BETWEEN A GRANTEE AND THEIR REPORT. Two shapes: reports
+     * already asked for with no form to fill in, and a built draft nobody has
+     * published. Programs is where both are finished.
+     */
+    for (const p of programs) {
+      const round = await reportRoundStatus(db, p.id);
+      if (round.reports.waitingForForm > 0) {
+        items.push({
+          id: `form-missing:${p.id}`,
+          kind: 'report_form',
+          title: p.name,
+          detail: `${plural(round.reports.waitingForForm, 'report', 'reports')} cannot be filed until a report form is published.`,
+          href: TODO_LINKS.reportForm(p.id),
+          dueAt: round.reports.nextDue,
+          urgency: 'now',
+        });
+      } else if (round.draftReportForm) {
+        items.push({
+          id: `form-draft:${round.draftReportForm.id}`,
+          kind: 'report_form',
+          title: p.name,
+          detail: `Report form version ${round.draftReportForm.version} is built and not yet published. Read it, then publish it.`,
+          href: TODO_LINKS.reportForm(p.id),
+          dueAt: null,
+          urgency: 'soon',
+        });
+      }
+    }
+
+    /*
+     * MAIL THAT DID NOT ARRIVE. The same rows as Data health's
+     * email_undeliverable, read through the same query, sent to the
+     * organization's page -- which is where the address can be changed.
+     */
+    const refused = health.checks.find((c) => c.key === 'email_undeliverable');
+    for (const row of refused?.rows ?? []) {
+      items.push({
+        id: `refused:${row.id}`,
+        kind: 'email_refused',
+        title: row.title,
+        detail: `Our email did not reach them: ${row.detail}. Check the address, and change it if it is wrong.`,
+        href: TODO_LINKS.signIns(row.id),
+        dueAt: null,
+        urgency: 'now',
+      });
+    }
   }
 
   /*

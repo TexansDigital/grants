@@ -78,6 +78,9 @@ const KIND_LABEL: Record<TodoItem['kind'], string> = {
    * column whose whole purpose is to be scanned.
    */
   files_due: 'Keeping',
+  emails_due: 'Email',
+  report_form: 'Form',
+  email_refused: 'Not delivered',
 };
 
 /*
@@ -96,6 +99,9 @@ const KIND_ACTION: Record<TodoItem['kind'], string> = {
    * so naming a destination it does not even reach was doubly wrong.
    */
   files_due: 'Review retention',
+  emails_due: 'Preview the emails',
+  report_form: 'Open the form',
+  email_refused: 'Check the address',
 };
 
 export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
@@ -167,8 +173,9 @@ export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
           <p>Nothing is waiting on you.</p>
           {isAdmin ? (
             <p className="meta">
-              No unanswered claims, no reports to read, nothing overdue, and no files near
-              destruction. This list covers all four — if it is empty, they are all clear.
+              No unanswered claims, no reports to read or email about, no report form waiting
+              to be published, no email that failed to arrive, nothing overdue, and no files
+              near destruction. If this list is empty, all of those are clear.
             </p>
           ) : (
             /*
@@ -211,7 +218,7 @@ export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
             <ul className="todo-list">
               {rows.map((item) => (
                 <li key={item.id} className="todo-item" data-urgency={item.urgency}>
-                  <span className={`badge${item.kind === 'report_overdue' ? ' badge-danger' : ''}`}>
+                  <span className={`badge${item.kind === 'report_overdue' || item.kind === 'email_refused' ? ' badge-danger' : ''}`}>
                     {KIND_LABEL[item.kind]}
                   </span>
                   <div className="todo-text">

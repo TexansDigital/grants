@@ -88,6 +88,7 @@ import { buildReportForm, publishReportForm } from './lib/reportForm';
 import { todo } from './lib/todo';
 import { awardOverview, listAwards } from './lib/awardPage';
 import { organizationOverview, listOrganizations } from './lib/organizationPage';
+import { changeSignInEmail } from './lib/signInEmail';
 import { impact } from './lib/impact';
 import { findDuplicateCandidates, planMerge, applyMerge } from './lib/merge';
 import {
@@ -2205,6 +2206,28 @@ const routes: readonly Route[] = [
     roles: ADMIN_ONLY,
     handler: async ({ env, ctx, params, session }) =>
       json(await organizationOverview(env.DB, session, params.id!), ctx),
+  },
+  /*
+   * Change the address an account signs in with (2026-12). Ends that
+   * account's sessions and outstanding links; see lib/signInEmail.ts.
+   */
+  {
+    method: 'POST',
+    path: '/api/organizations/:id/sign-ins/:userId/email',
+    roles: ADMIN_ONLY,
+    handler: async ({ request, env, ctx, params }) => {
+      const body = await readJsonBody(request);
+      return json(
+        {
+          account: await changeSignInEmail(env.DB, ctx, {
+            organizationId: params.id!,
+            userId: params.userId!,
+            email: body.email,
+          }),
+        },
+        ctx,
+      );
+    },
   },
   // ---- review assignment ----------------------------------------------------
   //

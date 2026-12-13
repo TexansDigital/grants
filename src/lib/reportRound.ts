@@ -33,6 +33,12 @@ export interface ReportRoundStatus {
   metricsChangedSinceForm: boolean | null;
   /** Active metrics: what a newly built form would ask. */
   metrics: number;
+  /**
+   * The newest report form, when it is a draft newer than anything published:
+   * built and not yet read and published. Null otherwise. To do raises it,
+   * because a draft nobody publishes is a round that silently never starts.
+   */
+  draftReportForm: { id: string; version: number } | null;
   reports: {
     /** Every report period on a live grant in this program. */
     total: number;
@@ -83,6 +89,18 @@ export async function reportRoundStatus(
     .bind(programId)
     .first<{ built: string | null }>();
 
+  const draft = await db
+    .prepare(
+      `SELECT d.id, d.version FROM form_definitions d
+        WHERE d.program_id = ? AND d.kind = 'report' AND d.status = 'draft'
+          AND d.version > COALESCE((SELECT MAX(version) FROM form_definitions
+                                     WHERE program_id = d.program_id AND kind = 'report'
+                                       AND status = 'published'), 0)
+        ORDER BY d.version DESC LIMIT 1`,
+    )
+    .bind(programId)
+    .first<{ id: string; version: number }>();
+
   const r = await db
     .prepare(
       `SELECT
@@ -117,6 +135,7 @@ export async function reportRoundStatus(
   return {
     grants: grants?.n ?? 0,
     metrics: metrics?.n ?? 0,
+    draftReportForm: draft ? { id: draft.id, version: draft.version } : null,
     metricsChangedSinceForm:
       metrics?.changed && newestForm?.built ? metrics.changed > newestForm.built : null,
     reports: {

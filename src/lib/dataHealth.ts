@@ -315,8 +315,9 @@ function specs(now: string): CheckSpec[] {
       key: 'email_undeliverable',
       label: 'Grantees we tried to email and could not reach',
       guidance:
-        'The provider refused the message. Check the address on their contact record; ' +
-        'nothing automated in this system will reach them until it is fixed.',
+        'The provider refused the message. Check the address under Who can sign in on the ' +
+        'organization page, and change it there if it is wrong; nothing automated in this ' +
+        'system will reach them until it is fixed.',
       severity: 'blocking',
       kind: 'organization',
       sql: `
@@ -770,11 +771,16 @@ export async function storageUsage(
 export async function dataHealth(
   db: D1Database,
   session: Session,
-  opts: { now?: string } = {},
+  /*
+   * `only` runs a subset of the checks -- the same SQL, so a screen borrowing
+   * one finding (To do reads email_undeliverable) cannot drift from what Data
+   * health says about it.
+   */
+  opts: { now?: string; only?: string[] } = {},
 ): Promise<HealthReport> {
   assertAdmin(session);
   const now = opts.now ?? nowIso();
-  const list = specs(now);
+  const list = specs(now).filter((s) => !opts.only || opts.only.includes(s.key));
 
   const results = await db.batch<Record<string, unknown>>(
     list.map((s) => db.prepare(s.sql).bind(...s.binds)),
@@ -802,6 +808,7 @@ export async function dataHealth(
    * the merge tool actually uses, and disagree with it in front of somebody
    * about to merge two records.
    */
+  if (!opts.only || opts.only.includes('duplicate_organizations')) {
   const duplicates = await findDuplicateCandidates(db, session, { limit: ROWS_PER_CHECK });
   checks.push({
     key: 'duplicate_organizations',
@@ -818,6 +825,7 @@ export async function dataHealth(
     })),
     truncated: false,
   });
+  }
 
   const RANK: Record<Severity, number> = { blocking: 0, attention: 1, informational: 2 };
   checks.sort((a, b) => RANK[a.severity] - RANK[b.severity] || a.key.localeCompare(b.key));

@@ -25,6 +25,7 @@ import type {
 import { formatCents } from "../../src/lib/money";
 import { GRANTEE_OWES } from "../../src/lib/reportDue";
 import { formatDay } from "./reportWording";
+import { RequestUpdatesPanel } from "./AskForReports";
 import { bandsFor } from "./reportBands";
 import type { BandKey } from "./reportBands";
 
@@ -343,6 +344,18 @@ export function Reports({
         the first thing under the heading, with a rule above and below it and
         nothing in between. Housekeeping belongs at the bottom of the room.
       */}
+      {/*
+        THE REPORT ROUND, IN THE ORDER IT IS DONE: ask, then email. Asking
+        lived on Programs until 2026-12, so the team found the second step here
+        and not the first.
+      */}
+      {isAdmin && (
+        <AskForReports
+          programs={programs}
+          programId={params.get("program_id") ?? ""}
+          onDone={() => setReloadKey((n) => n + 1)}
+        />
+      )}
       {isAdmin && <TonightsReminders />}
       {/*
         TUCKED AWAY, not deleted. It writes immediately with no preview, and
@@ -357,6 +370,69 @@ export function Reports({
         </details>
       )}
     </>
+  );
+}
+
+/**
+ * The first step of a report round, with the program chosen here when there
+ * is more than one. Takes the program the table is filtered to, because that
+ * is the one somebody arriving from a program's checklist came about.
+ */
+function AskForReports({
+  programs,
+  programId,
+  onDone,
+}: {
+  programs: ProgramRow[];
+  programId: string;
+  onDone: () => void;
+}): ReactElement {
+  const live = programs.filter((p) => p.status !== "archived");
+  const [chosen, setChosen] = useState(
+    programId || (live.length === 1 ? live[0]!.id : ""),
+  );
+  useEffect(() => {
+    if (programId) setChosen(programId);
+  }, [programId]);
+
+  return (
+    <section
+      className="panel-decide"
+      id="ask-grantees"
+      aria-labelledby="ask-grantees-heading"
+    >
+      <h3 id="ask-grantees-heading">Start a report round</h3>
+      {live.length > 1 && (
+        <p className="meta">
+          <label htmlFor="ask-grantees-program">Program</label>{" "}
+          <select
+            id="ask-grantees-program"
+            value={chosen}
+            onChange={(e) => setChosen(e.target.value)}
+          >
+            <option value="">Choose a program</option>
+            {live.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </p>
+      )}
+      {live.length === 0 ? (
+        <p className="meta">There are no programs yet.</p>
+      ) : chosen ? (
+        /* Keyed so a different program starts from a clean form and plan. */
+        <RequestUpdatesPanel
+          key={chosen}
+          programId={chosen}
+          formsSignature=""
+          onDone={onDone}
+        />
+      ) : (
+        <p className="meta">Choose the program whose grantees you are asking.</p>
+      )}
+    </section>
   );
 }
 

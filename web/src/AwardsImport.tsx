@@ -167,7 +167,8 @@ function AwardsImportPanel(): ReactElement {
           <p className="meta">
             Nobody is asked for anything yet. Next, follow the checklist at the top of the
             program: for historic grants — the usual case — that means{' '}
-            <strong>Ask grantees for a report</strong>, which takes a due date. Only where these
+            <strong>Start a report round</strong> on Grants &rarr; Reports, which takes a due
+            date. Only where these
             grants carry a start and end date does Grants → Reports →{' '}
             <strong>Advanced: create report schedules from grant dates</strong> build a schedule
             from them, and it saves immediately with no preview.

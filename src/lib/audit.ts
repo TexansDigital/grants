@@ -175,6 +175,12 @@ export type AuditAction =
    * would be a lie about a row that already existed.
    */
   | 'user.reactivated'
+  /*
+   * The address an account signs in with was changed by staff. Its own action
+   * rather than a generic 'user.updated': it ends sessions and moves who can
+   * get in, which is the change somebody will come looking for.
+   */
+  | 'user.email_changed'
   | 'auth.magic_link_requested'
   | 'auth.logged_in'
   | 'auth.logged_out'

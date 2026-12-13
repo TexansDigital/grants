@@ -118,21 +118,14 @@ export interface RetentionScreen {
   purged: Record<string, unknown>[];
 }
 
-/** One outstanding obligation. Mirrors TodoItem in src/lib/todo.ts. */
-export interface TodoItem {
-  id: string;
-  kind:
-    | "claim"
-    | "report_filed"
-    | "report_overdue"
-    | "report_due"
-    | "files_due";
-  title: string;
-  detail: string;
-  href: string | null;
-  dueAt: string | null;
-  urgency: "now" | "soon" | "watch";
-}
+/*
+ * One outstanding obligation -- the server's own type, not a copy. This was a
+ * hand-kept mirror ("Mirrors TodoItem in src/lib/todo.ts") and the first new
+ * kind added to the server made the two disagree; a mirror is a second place
+ * to forget.
+ */
+export type { TodoItem } from "../../src/lib/todoTypes";
+import type { TodoItem } from "../../src/lib/todoTypes";
 
 export interface TodoScreen {
   items: TodoItem[];
@@ -226,8 +219,17 @@ export interface OrganizationContact {
   lastLoginAt: string | null;
 }
 
+/** An account that can sign in for an organization. Mirrors SignInAccount. */
+export interface SignInAccount {
+  userId: string;
+  email: string;
+  role: string;
+  lastLoginAt: string | null;
+}
+
 export interface OrganizationOverview {
   id: string;
+  signIns: SignInAccount[];
   legalName: string;
   ein: string | null;
   einVerifiedAt: string | null;
@@ -1175,6 +1177,11 @@ export const api = {
     get<OrganizationOverview>(
       `/api/organizations/${encodeURIComponent(id)}`,
       signal,
+    ),
+  changeSignInEmail: (organizationId: string, userId: string, email: string) =>
+    request<{ account: SignInAccount }>(
+      `/api/organizations/${encodeURIComponent(organizationId)}/sign-ins/${encodeURIComponent(userId)}/email`,
+      { method: "POST", body: { email } },
     ),
   /*
    * The public-listing flag. The endpoint has existed since the public grants

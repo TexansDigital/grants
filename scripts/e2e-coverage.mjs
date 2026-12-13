@@ -211,7 +211,13 @@ async function main() {
       s.sent[0].body.resolution, 'Different person. Checked the board list.');
     check(
       'the desk is empty afterwards, because the list reloaded',
-      (await page.locator('body').innerText()).includes('Nothing is waiting.'),
+      /*
+       * WAITED FOR, not read once. This text comes from a list that reloads
+       * after the action; a single read straight after it raced the reload
+       * and failed under load (full e2e run, 2026-12-13). Same fix in
+       * e2e-letters and e2e-coverage.
+       */
+      await page.getByText('Nothing is waiting.').first().waitFor({ timeout: 10_000 }).then(() => true, () => false),
       true,
     );
 

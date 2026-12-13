@@ -1207,9 +1207,18 @@ async function main() {
      * list BEFORE thirteen obligations exist, and "did the confirm step happen"
      * is not visible from the server.
      */
-    const ask = pageTz.locator('section.request-updates');
+    /*
+     * ONE START POINT (2026-12): asking lives on Grants -> Reports, beside the
+     * email step it comes before. Programs must not carry a second copy.
+     */
+    check('Programs no longer carries the ask panel',
+      await pageTz.locator('section.request-updates').count(), 0);
+    await pageTz.goto(`${base}/reporting?program_id=p1#ask-grantees`);
+    const ask = pageTz.locator('#ask-grantees section.request-updates');
     await ask.waitFor();
-    truthy('the update-request panel renders', await ask.isVisible());
+    truthy('the update-request panel renders on Reports', await ask.isVisible());
+    truthy('under a heading that names the job',
+      (await pageTz.locator('#ask-grantees-heading').innerText()) === 'Start a report round');
 
     await ask.locator('input[type="text"]').fill('2025 grant update');
     const dates = ask.locator('input[type="date"]');
@@ -1284,8 +1293,10 @@ async function main() {
         await ask.locator('[role="status"]').innerText()));
 
 
+    await pageTz.goto(`${base}/configuration`);
+
     // ---- a cycle, with the deadline that matters ---------------------------
-    await pageTz.getByRole('button', { name: /^New cycle/ }).click();
+    await pageTz.getByRole('button', { name: /^New application round/ }).click();
     await pageTz.fill('#cycle-name-p1', 'FY2027 Spring');
     await pageTz.fill('#cycle-opens-p1', '2027-01-05T08:00');
     await pageTz.fill('#cycle-closes-p1', '2027-03-01T23:59');
@@ -1294,7 +1305,7 @@ async function main() {
     truthy('the form says which zone the times are in, before saving',
       (await pageTz.locator('[data-testid="cycle-zone-echo"]').innerText()).includes('CST'));
 
-    await pageTz.getByRole('button', { name: 'Create cycle' }).click();
+    await pageTz.getByRole('button', { name: 'Create application round' }).click();
     await pageTz.waitForFunction(() => document.querySelectorAll('tbody tr').length > 0, { timeout: 10_000 });
 
     check('the cycle name and grace window arrive intact',
@@ -1346,7 +1357,7 @@ async function main() {
     check('a reviewer is offered no way to create a program',
       await pageRev.getByRole('button', { name: 'New program' }).count(), 0);
     check('a reviewer is offered no way to create a cycle',
-      await pageRev.getByRole('button', { name: /^New cycle/ }).count(), 0);
+      await pageRev.getByRole('button', { name: /^New application round/ }).count(), 0);
     check('a reviewer cannot open a cycle, which would make a form public',
       await pageRev.getByRole('button', { name: /^Open FY2027/ }).count(), 0);
     truthy('but a reviewer can still see the cycle exists',

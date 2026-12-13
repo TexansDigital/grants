@@ -35,6 +35,7 @@ import { PortalApplications } from './PortalApplications';
 import { ReportForm } from './ReportForm';
 import { Home } from './Home';
 import { FormRenderer } from './FormRenderer';
+import { scrollToFragment } from './scrollToFragment';
 import { Pipeline } from './Pipeline';
 import { Reports } from './Reports';
 import { DataHealth } from './DataHealth';
@@ -250,13 +251,21 @@ export function App(): ReactElement {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [search, setSearch] = useState(() => window.location.search.replace(/^\?/, ''));
+  /*
+   * The section a link named, and a counter so the same link pressed twice
+   * scrolls twice. See scrollToFragment.ts for why the browser cannot do this.
+   */
+  const [fragment, setFragment] = useState(() => ({ hash: window.location.hash, n: 0 }));
 
   const navigate = useCallback((path: string) => {
     window.history.pushState({}, '', path);
     const url = new URL(path, window.location.origin);
     setRoute(parseRoute(url.pathname));
     setSearch(url.search.replace(/^\?/, ''));
+    setFragment((f) => ({ hash: url.hash, n: f.n + 1 }));
   }, []);
+
+  useEffect(() => scrollToFragment(fragment.hash), [fragment]);
 
   /**
    * Filters live in the URL so a filtered pipeline is a link someone can send.
@@ -366,6 +375,10 @@ export function App(): ReactElement {
     document.title = route ? (titles[route.name] ?? 'Steward') : 'Page not found · Steward';
     if (loading) return;
     // After paint, so the heading being focused actually exists.
+    // Not when the address names a section: scrollToFragment focuses that,
+    // and focusing the page heading afterwards scrolled straight back to the
+    // top, undoing the jump the link was for.
+    if (window.location.hash.length > 1) return;
     const id = requestAnimationFrame(() => {
       document.querySelector<HTMLElement>('main [data-route-heading]')?.focus();
     });

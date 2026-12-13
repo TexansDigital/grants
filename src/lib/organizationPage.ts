@@ -32,6 +32,7 @@
  * and shows counts rather than amounts.
  */
 
+import { signInAccounts, type SignInAccount } from './signInEmail';
 import type { Session } from '../types';
 import { notFound } from './errors';
 import { today } from './reportDue';
@@ -74,6 +75,13 @@ export interface OrganizationContact {
 
 export interface OrganizationOverview {
   id: string;
+  /**
+   * Every account that can sign in for this organization, by address. The
+   * contact list cannot answer this: an approved claim makes an account with
+   * no contact row, and that is exactly the account whose address is likely
+   * to need correcting.
+   */
+  signIns: SignInAccount[];
   legalName: string;
   ein: string | null;
   einVerifiedAt: string | null;
@@ -276,8 +284,11 @@ export async function organizationOverview(
 
   const awardRows = awards.results ?? [];
 
+  const signIns = await signInAccounts(db, organizationId);
+
   return {
     id: org.id as string,
+    signIns,
     legalName: org.legalName as string,
     ein: (org.ein as string | null) ?? null,
     einVerifiedAt: (org.einVerifiedAt as string | null) ?? null,

@@ -136,6 +136,10 @@ const UNCLAIMED = {
   totalAwardedCents: 3_500_000,
   hasAccount: true,
   lastSignInAt: null,
+  // Added with "Who can sign in" (2026-12); the server always sends it.
+  signIns: [
+    { userId: 'u-g1', email: 'director@bayouharbor.example.org', role: 'grantee', lastLoginAt: null },
+  ],
 };
 
 /** The same nonprofit once they have claimed, reported, and applied again. */

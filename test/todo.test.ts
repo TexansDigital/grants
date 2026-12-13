@@ -7,6 +7,7 @@ import { generateReportPeriods } from '../src/lib/reportPeriods';
 import { todo, REPORT_HORIZON_DAYS } from '../src/lib/todo';
 import { newId } from '../src/lib/ids';
 import { nowIso } from '../src/lib/time';
+import { changeSignInEmail } from '../src/lib/signInEmail';
 
 /**
  * The one list that says whether anything is outstanding.
@@ -366,5 +367,189 @@ describe('the to-do list', () => {
     const grantee = { userId: newId(), email: 'g@example.org', role: 'grantee' as const, organizationId: orgId };
     const err = await appErrorFrom(todo(db, grantee, nowIso()));
     expect(err.code).toBe('FORBIDDEN');
+  });
+});
+
+/*
+ * WORK THAT LIVED ONLY ON A CALENDAR OR OUTSIDE THE APP (2026-12).
+ *
+ * The usability review found every "where do I go?" in this project was a job
+ * nothing listed: a reminder due today, a report form built and never
+ * published, an email a grantee's mail server refused. Each test asserts the
+ * specific sentence and destination, because a row that appears and says the
+ * wrong thing, or opens the wrong screen, is the same failure in a new shape.
+ */
+describe('the to-do list, for work nothing else lists', () => {
+  async function granteeFor(orgId: string): Promise<string> {
+    const email = `grantee-${newId().slice(0, 8)}@example.org`;
+    const now = nowIso();
+    await db
+      .prepare(
+        `INSERT INTO users (id, email, role, organization_id, is_active, created_at, updated_at)
+         VALUES (?,?,'grantee',?,1,?,?)`,
+      )
+      .bind(newId(), email, orgId, now, now)
+      .run();
+    return email;
+  }
+
+  it('says when grantees are due their first email, and opens the email panel', async () => {
+    const s = await scenario({ dueDate: inDays(40) });
+    await db.prepare(`UPDATE report_periods SET status = 'open' WHERE id = ?`).bind(s.periodId).run();
+    await granteeFor(s.orgId);
+
+    const out = await todo(db, adminSession(), nowIso());
+    const row = out.items.find((i) => i.kind === 'emails_due');
+    expect(row).toBeDefined();
+    expect(row!.detail).toBe(
+      '1 grantee is due an email about their report today (1 first email). ' +
+        'Nothing goes until you read the list and press Send.',
+    );
+    expect(row!.href).toBe('/reporting#email-grantees');
+    expect(row!.urgency).toBe('now');
+  });
+
+  it('stops asking once today\'s email has gone, even on a reminder day', async () => {
+    /*
+     * ON A REMINDER DAY, deliberately: 14 days out. Written first at 40 days,
+     * this passed with the "already sent today" rule deleted, because day 40
+     * is not a reminder day and the item was absent for that reason instead.
+     * Here the ladder says "due today" and only the sent-today rule removes it.
+     */
+    const s = await scenario({ dueDate: inDays(14) });
+    await granteeFor(s.orgId);
+    await db
+      .prepare(
+        `UPDATE report_periods SET status = 'open', reminder_count = 1, reminder_last_sent_at = ?
+          WHERE id = ?`,
+      )
+      .bind(nowIso(), s.periodId)
+      .run();
+
+    const out = await todo(db, adminSession(), nowIso());
+    expect(out.items.filter((i) => i.kind === 'emails_due')).toEqual([]);
+  });
+
+  it('says how many due an email have nobody to write to', async () => {
+    const reachable = await scenario({ dueDate: inDays(40) });
+    const unreachable = await scenario({ dueDate: inDays(40) });
+    await db
+      .prepare(`UPDATE report_periods SET status = 'open' WHERE id IN (?, ?)`)
+      .bind(reachable.periodId, unreachable.periodId)
+      .run();
+    await granteeFor(reachable.orgId);
+
+    const out = await todo(db, adminSession(), nowIso());
+    const row = out.items.find((i) => i.kind === 'emails_due');
+    expect(row!.detail).toContain('1 grantee is due an email');
+    expect(row!.detail).toContain(' 1 organization has nobody to write to.');
+  });
+
+  it('raises a report form built and not yet published, and sends staff to Programs', async () => {
+    const s = await scenario({ dueDate: inDays(300) });
+    const draft = await buildReportForm(db, ctxFor(adminSession()), { programId: s.programId });
+
+    const out = await todo(db, adminSession(), nowIso());
+    const row = out.items.find((i) => i.id === `form-draft:${draft.formDefinitionId}`);
+    expect(row).toBeDefined();
+    expect(row!.kind).toBe('report_form');
+    expect(row!.detail).toBe(
+      'Report form version 2 is built and not yet published. Read it, then publish it.',
+    );
+    expect(row!.href).toBe(`/configuration#collect-reports-${s.programId}`);
+  });
+
+  it('raises reports nobody can file because no form is published', async () => {
+    const s = await scenario({ dueDate: inDays(30) });
+    await db
+      .prepare(`UPDATE report_periods SET status = 'open', form_definition_id = NULL WHERE id = ?`)
+      .bind(s.periodId)
+      .run();
+
+    const out = await todo(db, adminSession(), nowIso());
+    const row = out.items.find((i) => i.id === `form-missing:${s.programId}`);
+    expect(row).toBeDefined();
+    expect(row!.detail).toBe('1 report cannot be filed until a report form is published.');
+    expect(row!.urgency).toBe('now');
+  });
+
+  it('names a grantee whose email was refused, sends staff to their page, and clears once mail gets through', async () => {
+    const s = await scenario({ dueDate: inDays(300) });
+    const email = await granteeFor(s.orgId);
+    const mail = async (status: 'failed' | 'sent', createdAt: string) =>
+      db
+        .prepare(
+          `INSERT INTO email_messages
+             (id, idempotency_key, template_key, to_email, subject, status,
+              error_code, sent_at, created_at, updated_at)
+           VALUES (?,?,'sign_in_link',?,'Your sign-in link',?,?,?,?,?)`,
+        )
+        .bind(
+          newId(), `k-${newId()}`, email, status, status === 'failed' ? 'bounced' : null,
+          status === 'sent' ? createdAt : null, createdAt, createdAt,
+        )
+        .run();
+
+    await mail('failed', inDays(-2));
+    let out = await todo(db, adminSession(), nowIso());
+    const row = out.items.find((i) => i.id === `refused:${s.orgId}`);
+    expect(row).toBeDefined();
+    expect(row!.kind).toBe('email_refused');
+    expect(row!.detail).toContain(`Our email did not reach them: ${email} — bounced`);
+    expect(row!.href).toBe(`/organizations/${s.orgId}#sign-ins`);
+
+    await mail('sent', inDays(-1));
+    out = await todo(db, adminSession(), nowIso());
+    expect(out.items.find((i) => i.id === `refused:${s.orgId}`)).toBeUndefined();
+  });
+
+  it('clears a refused email once staff change the sign-in address it named', async () => {
+    /*
+     * The fix To do points at is Change sign-in email; this pins that doing
+     * it actually takes the item away, rather than leaving staff staring at a
+     * warning about an address nobody uses any more.
+     */
+    const s = await scenario({ dueDate: inDays(300) });
+    const email = await granteeFor(s.orgId);
+    const at = inDays(-2);
+    await db
+      .prepare(
+        `INSERT INTO email_messages
+           (id, idempotency_key, template_key, to_email, subject, status,
+            error_code, sent_at, created_at, updated_at)
+         VALUES (?,?,'sign_in_link',?,'Your sign-in link','failed','bounced',NULL,?,?)`,
+      )
+      .bind(newId(), `k-${newId()}`, email, at, at)
+      .run();
+    expect((await todo(db, adminSession(), nowIso())).items.some((i) => i.id === `refused:${s.orgId}`)).toBe(true);
+
+    const user = await db.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first<{ id: string }>();
+    await changeSignInEmail(db, ctxFor(adminSession()), {
+      organizationId: s.orgId,
+      userId: user!.id,
+      email: `fixed-${newId().slice(0, 8)}@example.org`,
+    });
+    expect((await todo(db, adminSession(), nowIso())).items.some((i) => i.id === `refused:${s.orgId}`)).toBe(false);
+  });
+
+  it('shows a reviewer none of these: each leads to an admin screen', async () => {
+    const s = await scenario({ dueDate: inDays(30) });
+    await db
+      .prepare(`UPDATE report_periods SET status = 'open', form_definition_id = NULL WHERE id = ?`)
+      .bind(s.periodId)
+      .run();
+    await buildReportForm(db, ctxFor(adminSession()), { programId: s.programId });
+    await granteeFor(s.orgId);
+
+    const admin = await todo(db, adminSession(), nowIso());
+    // The admin's list proves the rows exist, so the reviewer's empty list is
+    // a filter and not an accident of fixtures.
+    expect(admin.items.some((i) => i.kind === 'report_form')).toBe(true);
+
+    const reviewer = await todo(db, reviewerSession(), nowIso());
+    const kinds = new Set(reviewer.items.map((i) => i.kind));
+    expect(kinds.has('emails_due')).toBe(false);
+    expect(kinds.has('report_form')).toBe(false);
+    expect(kinds.has('email_refused')).toBe(false);
   });
 });

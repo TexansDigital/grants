@@ -408,7 +408,7 @@ async function main() {
        */
       truthy(
         'without term dates, the screen points to the program-wide ask',
-        /Ask grantees for a report/.test(reason) && /needs no grant dates/.test(reason),
+        /Start a report round/.test(reason) && /needs no grant dates/.test(reason),
       );
       const section = await reporting.innerText();
       truthy(
@@ -416,8 +416,8 @@ async function main() {
         /start\s+and end date/i.test(section) && /Amend this award/.test(section),
       );
       truthy(
-        'and offers a way to the program page',
-        (await reporting.getByRole('button', { name: 'Go to the program page' }).count()) === 1,
+        'and offers the way to start a report round',
+        (await reporting.getByRole('button', { name: 'Start a report round' }).count()) === 1,
       );
       falsy(
         'and does not offer a button that cannot work',

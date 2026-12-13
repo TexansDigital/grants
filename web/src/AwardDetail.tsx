@@ -351,16 +351,18 @@ export function AwardDetail({ awardId, onNavigate }: Props): ReactElement {
           <>
             <p className="empty-reason">
               Nothing has been asked of this grantee yet. To ask for a report by a date you choose,
-              use <strong>Ask grantees for a report</strong> on the program page &mdash; that is
+              use <strong>Start a report round</strong> on Grants &rarr; Reports &mdash; that is
               how past grants are asked, and it needs no grant dates.
             </p>
             <p>
               <button
                 type="button"
                 className="btn small"
-                onClick={() => onNavigate('/configuration')}
+                onClick={() =>
+                  onNavigate(`/reporting?program_id=${data.programId}#ask-grantees`)
+                }
               >
-                Go to the program page
+                Start a report round
               </button>
             </p>
             <p className="meta">
