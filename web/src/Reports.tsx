@@ -27,6 +27,8 @@ import { GRANTEE_OWES } from "../../src/lib/reportDue";
 import { formatDay } from "./reportWording";
 import { RequestUpdatesPanel } from "./AskForReports";
 import { bandsFor } from "./reportBands";
+import { Note, PageHeader } from "./PageHeader";
+import { scrollToFragment } from "./scrollToFragment";
 import type { BandKey } from "./reportBands";
 
 interface Props {
@@ -184,27 +186,54 @@ export function Reports({
   }, [params, reloadKey]);
 
   const bands = useMemo(() => bandsFor(rows), [rows]);
+  /*
+   * A filter that can hide reports that exist. The program is not one of
+   * them for this purpose: a program's checklist links here with it set, on
+   * exactly the day nothing has been asked yet, and "no reports match these
+   * filters" would be the wrong sentence for that reader.
+   */
+  const filtered = ["status", "overdue"].some((k) => params.get(k));
 
   return (
     <>
-      <div className="panel-head">
-        <h2 tabIndex={-1} data-route-heading>
-          Grant reports
-        </h2>
-        <p className="meta" aria-live="polite">
-          {loading
-            ? "Loading…"
-            : /*
-               * "13 of 118" is the only honest way to say a list is cut short,
-               * and this one is: the endpoint pages and this screen does not.
-               * When it is showing everything it says so by not counting
-               * twice.
-               */
-              rows.length === total
-              ? `${total} obligation${total === 1 ? "" : "s"}`
-              : `${rows.length} of ${total} obligations`}
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Grants"
+        title="Grant reports"
+        purpose="Every report a grantee owes, grouped by who is holding it up. A report round starts here, and so do the emails that ask for it."
+        status={
+          <span aria-live="polite">
+            {loading
+              ? "Loading…"
+              : /*
+                 * "13 of 118" is the only honest way to say a list is cut
+                 * short, and this one is: the endpoint pages and this screen
+                 * does not. When it is showing everything it says so by not
+                 * counting twice.
+                 */
+                rows.length === total
+                ? `${total} report${total === 1 ? "" : "s"} owed`
+                : `${rows.length} of ${total} reports owed`}
+          </span>
+        }
+        action={
+          isAdmin ? (
+            /*
+             * THE ONE MAIN BUTTON, and which it is depends on the state of
+             * the round: nothing asked yet means the next job is asking;
+             * once anything is owed, the next job is the email.
+             */
+            !loading && total === 0 && !filtered ? (
+              <button type="button" className="btn" onClick={() => scrollToFragment("#ask-grantees")}>
+                Start a report round
+              </button>
+            ) : (
+              <button type="button" className="btn" onClick={() => scrollToFragment("#email-grantees")}>
+                Email grantees
+              </button>
+            )
+          ) : undefined
+        }
+      />
 
       <div className="filters">
         {/*
@@ -266,8 +295,48 @@ export function Reports({
         </p>
       )}
 
+      {/*
+        TWO DIFFERENT EMPTIES. "Nothing matches these filters" was shown with
+        no filters set, on the day nothing had been asked of anybody -- which
+        sent the reader looking for a filter to clear instead of the button
+        that starts the round (Adam, 2026-12).
+      */}
       {!loading && rows.length === 0 && !error && (
-        <p className="empty">Nothing matches these filters.</p>
+        filtered ? (
+          <Note
+            tone="info"
+            action={
+              <button
+                type="button"
+                className="btn small secondary"
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.delete("status");
+                  next.delete("overdue");
+                  onQueryChange(next.toString());
+                }}
+              >
+                Clear filters
+              </button>
+            }
+          >
+            <p>No reports match these filters.</p>
+          </Note>
+        ) : (
+          <Note
+            tone="action"
+            title="No reports have been asked for yet"
+            action={
+              isAdmin ? (
+                <button type="button" className="btn small" onClick={() => scrollToFragment("#ask-grantees")}>
+                  Start a report round
+                </button>
+              ) : undefined
+            }
+          >
+            <p>Start a report round below to ask grantees for one. Nothing is emailed until you send it.</p>
+          </Note>
+        )
       )}
 
       {rows.length > 0 && (
@@ -397,10 +466,14 @@ function AskForReports({
 
   return (
     <section
-      className="panel-decide"
+      className="panel panel-step"
       id="ask-grantees"
       aria-labelledby="ask-grantees-heading"
     >
+      {/* Numbered because it IS a sequence: asking creates what the email
+          step sends about. Same card shape as every other panel, so the
+          working part of this page no longer reads as loose footnotes. */}
+      <p className="step-eyebrow">Step 1 of 2</p>
       <h3 id="ask-grantees-heading">Start a report round</h3>
       {live.length > 1 && (
         <p className="meta">
@@ -650,7 +723,7 @@ function ReportDetail({
   if (error) {
     return (
       <section
-        className="panel"
+        className="panel report-detail"
         ref={panelRef}
         tabIndex={-1}
         aria-label="Report"
@@ -664,7 +737,7 @@ function ReportDetail({
   if (!data) {
     return (
       <section
-        className="panel"
+        className="panel report-detail"
         ref={panelRef}
         tabIndex={-1}
         aria-label="Report"
@@ -700,7 +773,7 @@ function ReportDetail({
 
   return (
     <section
-      className="panel"
+      className="panel report-detail"
       ref={panelRef}
       tabIndex={-1}
       aria-labelledby="report-detail-heading"
@@ -1357,7 +1430,8 @@ function TonightsReminders(): ReactElement {
   const stale = plan !== null && plan.note !== note.trim().slice(0, 600);
 
   return (
-    <section className="panel-decide" id="email-grantees" aria-labelledby="email-grantees-heading">
+    <section className="panel panel-step" id="email-grantees" aria-labelledby="email-grantees-heading">
+      <p className="step-eyebrow">Step 2 of 2</p>
       <h3 id="email-grantees-heading">Email grantees</h3>
       <p className="meta">
         Preview shows every email that would go today: the first email about each report

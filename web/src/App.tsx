@@ -1086,6 +1086,7 @@ export function App(): ReactElement {
 
   return shell(
     <Home
+      onNavigate={navigate}
       programs={home.programs}
       cycles={home.cycles}
       isAdmin={home.user.role === 'admin'}

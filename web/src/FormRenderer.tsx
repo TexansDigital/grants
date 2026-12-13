@@ -496,9 +496,14 @@ export function FormRenderer({ def, onBack, draft }: Props): ReactElement {
         <main id="main" tabIndex={-1} className="card">
           {isPreview && (
             <p className="banner">
-              <strong>Preview.</strong> This renders the form definition exactly as it is
-              stored. Answers are kept in this browser only — nothing is sent to Steward and
-              nothing is submitted. This is not what an applicant sees.
+              {/* It said "This is not what an applicant sees" -- on a REPORT form,
+                  which no applicant sees, and directly after saying it showed
+                  the form exactly as stored (Adam, 2026-12). The page is the
+                  form as the person filling it in sees it; only this banner
+                  and the Close preview button are staff-only. */}
+              <strong>Preview.</strong> This is the form as the person filling it in will see it,
+              apart from this note. Anything you type stays in this browser — nothing is saved to
+              Steward and nothing is submitted.
             </p>
           )}
           {draftState.status === 'signed_out' && (

@@ -33,6 +33,38 @@
   color: var(--white);
 }
 
+/*
+ * THE MASTHEAD, ON ONE LINE (2026-12).
+ *
+ * At a laptop's width the nav, the signed-in address and "Theme: system
+ * (light)" did not fit, and the theme button wrapped onto a row of its own
+ * under the logo -- the first thing on every page was a stray control. The
+ * band now runs as wide as the page beneath it, the account and theme sit
+ * together at the far edge, the theme button says one word, and the address
+ * gives way before anything else does.
+ */
+[data-surface='internal'] .masthead-inner {
+  max-width: 1400px;
+}
+.masthead-account {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.masthead-account .program {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 22ch;
+}
+@media (max-width: 1180px) {
+  .masthead-account .program {
+    display: none;
+  }
+}
+
 main.wide {
   width: 100%;
   max-width: 1400px;
@@ -164,18 +196,28 @@ th.num {
   border-color: var(--line);
   color: var(--ink-3);
 }
-.badge-archived,
-.badge-retired,
-.badge-closed,
 /* Award and organization end states. Without these, `badge-completed` and
    `badge-merged` fell through to the bare .badge and a finished grant looked
    identical to one awaiting acceptance -- on the page carrying the amount
-   and the payment schedule. The status values are from 0012 and 0002. */
+   and the payment schedule. The status values are from 0012 and 0002.
+
+   STRUCK THROUGH ONLY WHAT IS GONE. This rule once struck through
+   `completed` and `closed` as well, and a paid, finished grant -- the best
+   outcome the Foundation has -- read as cancelled (Adam, 2026-12). A
+   finished thing is grey and upright; only a record that has been replaced
+   or withdrawn is crossed out. */
+.badge-archived,
+.badge-retired,
+.badge-closed,
 .badge-completed,
 .badge-merged,
 .badge-inactive {
   border-color: var(--line);
   color: var(--ink-3);
+}
+.badge-merged,
+.badge-retired,
+.badge-archived {
   text-decoration: line-through;
 }
 
@@ -1308,10 +1350,10 @@ tbody tr.band:hover {
  * obligations against other organizations' grants, and a control that does
  * that should not look like the rest of the page's furniture.
  */
+/* No edge of its own: it sits inside the Step 1 card on Reports, and a blue
+   rule inside a bordered card was a box in a box. */
 .request-updates {
-  border-left: 3px solid var(--blue);
-  padding-left: var(--space-4);
-  margin-top: var(--space-5);
+  margin-top: var(--space-3);
 }
 .request-updates-fields {
   display: flex;
@@ -1559,7 +1601,15 @@ tbody tr.band:hover {
    start at five different x positions read as five unrelated boxes. */
 .todo-item .badge {
   flex: none;
-  width: 72px;
+  /*
+   * MIN-width, not width. A fixed 72px was sized for "CLAIM" and "REPORT";
+   * "NOT DELIVERED" arrived in 2026-12 and rendered as "NOT DELIV", clipped
+   * by the pill, on the one row that most needed reading. The column still
+   * lines up for every label that fits; a longer one widens its own row
+   * rather than losing letters. scripts/e2e-journeys.mjs measures every
+   * badge on To do for overflow.
+   */
+  min-width: 7.5rem;
   text-align: center;
 }
 .todo-item[data-urgency='now'] {
@@ -1938,6 +1988,16 @@ details.advanced > summary {
   padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
+.signin-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.signin-name {
+  font-weight: 650;
+}
 .signin-email {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -1959,4 +2019,199 @@ details.advanced > summary {
 }
 .signin-edit .actions-inline {
   margin: 0;
+}
+
+/* ---- page header and notes (2026-12) --------------------------------------
+ *
+ * See PageHeader.tsx for why. The header sits on the page ground, NOT in a
+ * card: that is what makes the top of a page look like the top of a page
+ * rather than like the first of five identical boxes.
+ */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  padding-bottom: var(--space-5);
+  margin-bottom: var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+.page-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 32rem;
+}
+.page-eyebrow {
+  margin: 0;
+  font-size: var(--step--1);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--blue-ink);
+}
+.page-eyebrow .linklike {
+  text-transform: inherit;
+  letter-spacing: inherit;
+  font-weight: inherit;
+}
+.page-eyebrow .linklike::before {
+  content: '\2190\00a0';
+}
+.page-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.page-title {
+  margin: 0;
+  font-size: var(--step-3);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.page-purpose {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: var(--step-0);
+}
+.page-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--step--1);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.page-status strong {
+  color: var(--ink);
+}
+.page-header-action {
+  flex: none;
+}
+.page-header-action .btn {
+  min-height: 44px;
+}
+
+/* A note. One shape, three tones; the tone is the only thing that varies. */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.note-body {
+  flex: 1 1 28rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.note-title {
+  margin: 0;
+  font-weight: 650;
+  color: var(--ink);
+}
+.note-text > p {
+  margin: 0;
+}
+.note-text > p + p {
+  margin-top: var(--space-2);
+}
+.note-cta {
+  flex: none;
+}
+.note-why > summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--blue-ink);
+}
+.note-why > div {
+  margin-top: var(--space-2);
+  font-size: var(--step--1);
+  color: var(--ink-3);
+  max-width: 72ch;
+}
+.note-info {
+  border-left-color: var(--line-control);
+}
+.note.note-action {
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+  border-left-color: var(--warn);
+  color: var(--ink);
+}
+.note.note-action .note-title {
+  color: var(--warn-ink);
+}
+.note.note-problem {
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+  border-left-color: var(--red);
+  color: var(--ink);
+}
+.note.note-problem .note-title {
+  color: var(--danger-ink);
+}
+
+/*
+ * PROGRAMMATIC FOCUS DRAWS NO RING.
+ *
+ * Jumping to #ask-grantees moves focus to the panel's heading so a screen
+ * reader announces where it landed -- and the global :focus-visible rule
+ * drew a 3px blue box round "Start a report round", which looked like a text
+ * field (Adam, 2026-12). form.css already exempted [data-route-heading]; a
+ * heading given tabindex=-1 for any other reason is the same case. These are
+ * never reachable by Tab, so no keyboard user loses a focus indicator.
+ */
+h1[tabindex='-1']:focus,
+h2[tabindex='-1']:focus,
+h3[tabindex='-1']:focus,
+h4[tabindex='-1']:focus,
+/* The same case one level up: the report panel on Reports, and the section
+   itself when scrollToFragment finds no heading in it. Error summaries and
+   the skip link's <main> are NOT exempt -- a keyboard user is sent there and
+   should see where they landed. */
+section[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* The two steps of a report round on Reports: real cards, numbered, with a
+   heading the size of a panel heading rather than the small uppercase label
+   `.panel h3` gives a sub-section. */
+.panel-step {
+  margin-top: var(--space-6);
+}
+.step-eyebrow {
+  margin: 0 0 var(--space-1);
+  font-size: var(--step--1);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--blue-ink);
+}
+.panel.panel-step > h3 {
+  margin: 0 0 var(--space-3);
+  /* The band headings' size: both are section headings on this screen, and
+     e2e-reports holds Reports to four sizes with one job each. */
+  font-size: var(--step-0);
+  font-weight: 650;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
 }

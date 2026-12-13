@@ -268,7 +268,8 @@ async function main() {
        * The count is the number of things outstanding. If it ever disagrees
        * with the rows, the screen is lying about the one number on it.
        */
-      check('the count matches the rows', await page.locator('.count').innerText(), String(ITEMS.length));
+      check('the count matches the rows',
+        (await page.locator('.page-status strong').first().innerText()).trim(), String(ITEMS.length));
       check(
         'an overdue report is the one row marked in red',
         (await page.locator('.badge-danger').allInnerTexts()).map((t) => t.toLowerCase()),

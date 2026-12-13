@@ -202,6 +202,12 @@ const ESTABLISHED = {
   totalAwardedCents: 6_000_000,
   hasAccount: true,
   lastSignInAt: '2026-09-28T00:00:00.000Z',
+  // Dana's account, matching her contact row: the server builds both from
+  // the same address.
+  signIns: [
+    { userId: 'u-dana', email: 'dana.reyes@example.org', role: 'grantee',
+      lastLoginAt: '2026-09-28T00:00:00.000Z' },
+  ],
 };
 
 const MERGED = {
@@ -259,25 +265,26 @@ async function main() {
         timeout: 10_000,
       });
 
-      const banner = await page.getByRole('status').first().innerText();
       /*
        * The fixture gives this nonprofit an ACCOUNT but no sign-in, which is
        * the exact state the awards importer leaves all thirteen 2025 grantees
        * in: a users row created from a spreadsheet address that nobody has
-       * ever opened. The banner must still fire, and must say why the account
-       * is not reassurance.
+       * ever opened. The note must still fire, say why the account is not
+       * reassurance, and -- since 2026-12 -- NOT tell staff to send them to
+       * the claim page, which would queue a duplicate for an account that
+       * already exists.
        */
+      const note = page.locator('.note').first();
+      const banner = await note.innerText();
+      check('it is an action note, not a grey aside', await note.getAttribute('data-tone'), 'action');
+      truthy('it says nobody has signed in', /Nobody here has signed in yet/.test(banner));
+      truthy('and names what to do: check the address the email goes to',
+        /Check it before you send/.test(banner));
+      falsy('and does not send an existing grantee to the claim page', /claim/i.test(banner));
+      await note.locator('summary', { hasText: 'Why?' }).click();
       truthy(
-        'the page says no reminder has been shown to reach them',
-        /no reminder from Steward has been shown to reach them/i.test(banner),
-      );
-      truthy(
-        'and that an imported account is not evidence the address works',
-        /created from the grant import/i.test(banner),
-      );
-      truthy(
-        'and names what a person has to do about it',
-        /somebody has to write to them/i.test(banner),
+        'the reason, folded behind Why?, says the import account is no evidence',
+        /created by the grant import/i.test(await note.innerText()),
       );
 
       const body = await page.locator('main').innerText();
@@ -301,9 +308,10 @@ async function main() {
       falsy('no console errors on the emptiest organization', errors.length > 0);
 
       // Up to the section, and named, for the same reason as the award page.
-      const crumbs = await page.locator('.crumbs').innerText();
-      truthy(`the crumb goes up to Organizations (${JSON.stringify(crumbs)})`, /^Organizations/.test(crumbs));
-      truthy('and names the nonprofit', /Bayou Harbor Trust/.test(crumbs));
+      const crumbs = await page.locator('.page-eyebrow').innerText();
+      truthy(`the crumb goes up to Organizations (${JSON.stringify(crumbs)})`, /Organizations/i.test(crumbs));
+      check('and the title names the nonprofit',
+        await page.locator('.page-header .page-title').innerText(), 'Bayou Harbor Trust');
       await page.close();
     }
 
@@ -311,24 +319,35 @@ async function main() {
     {
       const page = await open(browser, ESTABLISHED, base);
       const body = await page.locator('main').innerText();
-      falsy(
-        'no sign-in banner once somebody can sign in',
-        /no reminder from Steward can reach them/i.test(body),
-      );
+      /*
+       * This matched a sentence the page never said ("can reach them" against
+       * "has been shown to reach them"), so it passed whatever the page did.
+       * Now it counts the note itself.
+       */
+      check('no sign-in note once somebody has signed in',
+        await page.locator('.note', { hasText: 'signed in yet' }).count(), 0);
       truthy('both grants are listed', /\$35,000\b/.test(body) && /\$25,000\b/.test(body));
       truthy('the total is the sum', /\$60,000\b/.test(body));
       truthy('an overdue report is called out', /1 overdue/.test(body));
       truthy('and a clean one is counted', /2 of 2 accepted/.test(body));
-      truthy('a contact with no name falls back to the address', /sam\.okafor@example\.org/.test(body));
-            /*
-       * Asserted on the row rather than on the page: "No" appears in enough
-       * places that a page-wide match would pass whatever the table said.
+      /*
+       * ONE LIST OF PEOPLE (2026-12). A contact who can sign in shows on
+       * their sign-in row with their name and job; a contact who cannot is
+       * listed once, under its own heading, by address -- never with the
+       * address repeated in a Name column.
        */
-      const samRow = page.locator('tr', { hasText: 'sam.okafor@example.org' });
-      truthy(
-        'and their missing account is visible on their own row',
-        /\bNo\b/.test(await samRow.innerText()),
-      );
+      const people = page.locator('#sign-ins');
+      const dana = people.locator('.signin-row', { hasText: 'dana.reyes@example.org' });
+      truthy('a sign-in shows the person’s name', /Dana Reyes/.test(await dana.innerText()));
+      truthy('and their job', /Executive Director/.test(await dana.innerText()));
+      const sam = people.locator('.signin-row', { hasText: 'sam.okafor@example.org' });
+      check('a contact with no account is listed once', await sam.count(), 1);
+      check('and without the address printed twice as a name',
+        (await sam.innerText()).split('sam.okafor@example.org').length, 2);
+      truthy('under a heading that says they cannot sign in',
+        /also on file, cannot sign in/i.test(await people.innerText()));
+      check('the old People table is gone',
+        await page.getByRole('heading', { name: 'People', exact: true }).count(), 0);
 
       // The grant row reaches the grant.
       await page.getByRole('button', { name: /Open the grant awarded October 1, 2025/ }).click();
@@ -340,7 +359,9 @@ async function main() {
     // ---- 3. a merged record says so before anything else -------------------
     {
       const page = await open(browser, MERGED, base);
-      const banner = await page.getByRole('status').first().innerText();
+      const banner = await page.locator('.note').first().innerText();
+      check('a merged record is a red note',
+        await page.locator('.note').first().getAttribute('data-tone'), 'problem');
       truthy('a merged record says it was merged', /merged into/i.test(banner));
       truthy('and names the live record', /Bayou Harbor Trust Inc/.test(banner));
       truthy(

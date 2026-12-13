@@ -23,6 +23,7 @@ import type { HealthCheck, HealthReport, HealthRow, StorageUsage } from './api';
 import { formatCents } from '../../src/lib/money';
 import { formatWhen } from './reportWording';
 import { Duplicates } from './Duplicates';
+import { healthHref } from '../../src/lib/healthLinks';
 
 interface Props {
   isAdmin: boolean;
@@ -187,16 +188,9 @@ function Findings({
 }
 
 /**
- * A way into the record, where one exists.
- *
- * Only two kinds can be opened today. An application has its own screen, and
- * an organization can be pushed through the pipeline's filter, which answers
- * "what else has this nonprofit applied for" — the actual next question.
- *
- * Awards, report obligations and attachments have no detail screen until
- * Phase 4, so those rows show a short id instead. That is not a placeholder
- * for a link: an id is what an admin needs to find the row in the spreadsheet
- * or the export they are about to go and fix it in.
+ * A way into the record, where one exists. Where each kind opens is decided
+ * in src/lib/healthLinks.ts; an attachment has no page, so its row shows the
+ * short id an admin needs to find the object.
  */
 function Reference({
   row,
@@ -212,12 +206,15 @@ function Reference({
    */
   if (row.kind === 'system') return <span className="meta">&mdash;</span>;
 
-  const href =
-    row.kind === 'application'
-      ? `/applications/${encodeURIComponent(row.id)}`
-      : row.kind === 'organization'
-        ? `/pipeline?organization_id=${encodeURIComponent(row.id)}`
-        : null;
+  /*
+   * EVERY KIND THAT HAS A PAGE LINKS TO IT (2026-12). Organizations used to
+   * open the applications list filtered to them -- empty for every past
+   * grantee, which is most of them -- and awards and report obligations
+   * printed a short id although both have had pages for months. The test in
+   * test/dataHealthLinks.test.ts fails if a kind is added without a decision
+   * here.
+   */
+  const href = healthHref(row.kind, row.id);
 
   if (!href) {
     return (
@@ -228,7 +225,7 @@ function Reference({
   }
   return (
     <button type="button" className="linklike" onClick={() => onNavigate(href)}>
-      {row.kind === 'organization' ? 'Applications' : 'Open'}
+      Open
       <span className="sr-only"> for {row.title}</span>
     </button>
   );

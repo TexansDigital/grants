@@ -14,6 +14,7 @@ import { ApiError, api } from './api';
 import type { RequestUpdatesResult } from './api';
 import { formatCents } from '../../src/lib/money';
 import { formatDay } from './reportWording';
+import { scrollToFragment } from './scrollToFragment';
 
 /**
  * Ask grantees for a report, with a due date the Foundation chooses.
@@ -244,9 +245,19 @@ export function RequestUpdatesPanel({
             {formatDay(done.dueDate)}. <strong>Nothing has been emailed yet.</strong>
           </p>
           <p>
-            Next: <a href="/reporting#email-grantees">Grants &rarr; Reports, Email grantees</a>.
-            Preview the emails to read exactly what each organization will receive, then send
-            them. The first email can go today.
+            {/* A button, not <a href="/reporting#email-grantees">: this panel
+                now lives on that same page, and the link reloaded the whole
+                app to scroll a few hundred pixels. */}
+            Next:{' '}
+            <button
+              type="button"
+              className="linklike"
+              onClick={() => scrollToFragment('#email-grantees')}
+            >
+              Email grantees
+            </button>
+            , just below. Preview the emails to read exactly what each organization will receive,
+            then send them. The first email can go today.
           </p>
         </div>
       )}

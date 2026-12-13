@@ -31,6 +31,7 @@ import { formatDay } from './reportWording';
 import { AwardPaperwork } from './AwardPaperwork';
 import { PaymentLedger } from './PaymentLedger';
 import { InfoTip } from './InfoTip';
+import { Note, PageHeader } from './PageHeader';
 
 interface Props {
   awardId: string;
@@ -130,42 +131,51 @@ export function AwardDetail({ awardId, onNavigate }: Props): ReactElement {
 
   return (
     <>
-      <section className="panel">
-        {/*
-          UP TO THE SECTION THIS PAGE LIVES IN, not back to the landing page.
-          It pointed at To do, which was right when To do was the only way
-          here; now that Grants is a section with a list in it, "up" means the
-          list, and a reader who arrived from the compliance desk or a search
-          should land somewhere they can keep looking.
-        */}
-        <div className="crumbs">
-          <button type="button" className="linklike" onClick={() => onNavigate('/awards')}>
-            Grants
-          </button>
-          <span aria-hidden="true">/</span>
-          <span>{data.organizationName}</span>
-        </div>
+      {/*
+        UP TO THE SECTION THIS PAGE LIVES IN, not back to the landing page.
+        It pointed at To do, which was right when To do was the only way
+        here; now that Grants is a section with a list in it, "up" means the
+        list, and a reader who arrived from the compliance desk or a search
+        should land somewhere they can keep looking.
+      */}
+      <PageHeader
+        crumb={{ label: 'Grants', onClick: () => onNavigate('/awards') }}
+        title={data.organizationName}
+        badge={
+          <>
+            <span className={`badge badge-${data.status}`}>{data.status}</span>
+            {data.isMultiYear ? <span className="badge">Multi-year</span> : null}
+            {data.isPublic ? <span className="badge badge-published">Listed publicly</span> : null}
+          </>
+        }
+        purpose="One grant: what it was for, what has been asked of the grantee, and what has been paid."
+        status={
+          <>
+            <span>
+              <strong>{formatCents(data.awardedAmountCents)}</strong> · {data.programName} ·
+              awarded {day(data.awardedAt)}
+            </span>
+            <span>
+              {data.reports.length === 0
+                ? 'No reports asked yet'
+                : `${data.reports.length} ${data.reports.length === 1 ? 'report' : 'reports'}`}
+            </span>
+            {/* The question a grant most often raises is "what else have we
+                done with these people". */}
+            <button
+              type="button"
+              className="linklike"
+              onClick={() => onNavigate(`/organizations/${data.organizationId}`)}
+            >
+              All their grants
+            </button>
+          </>
+        }
+      />
 
+      <section className="panel" aria-labelledby="grant-details-heading">
         <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>{data.organizationName}</h2>
-          <span className={`badge badge-${data.status}`}>{data.status}</span>
-          {data.isMultiYear ? <span className="badge">Multi-year</span> : null}
-          {data.isPublic ? <span className="badge badge-published">Listed publicly</span> : null}
-          {/*
-            AFTER the badges, not between the name and its status. It sat in
-            the middle and the heading read "Bayou Harbor Trust All their
-            grants ACTIVE" -- a link interrupting a name and its state. The
-            question a grant most often raises is "what else have we done with
-            these people", and before this page existed there was nowhere to
-            go and ask it.
-          */}
-          <button
-            type="button"
-            className="linklike"
-            onClick={() => onNavigate(`/organizations/${data.organizationId}`)}
-          >
-            All their grants
-          </button>
+          <h2 id="grant-details-heading">Details</h2>
         </div>
 
         <dl className="facts">
@@ -349,26 +359,31 @@ export function AwardDetail({ awardId, onNavigate }: Props): ReactElement {
            * Found by the 2026-12 usability review.
            */
           <>
-            <p className="empty-reason">
-              Nothing has been asked of this grantee yet. To ask for a report by a date you choose,
-              use <strong>Start a report round</strong> on Grants &rarr; Reports &mdash; that is
-              how past grants are asked, and it needs no grant dates.
-            </p>
-            <p>
-              <button
-                type="button"
-                className="btn small"
-                onClick={() =>
-                  onNavigate(`/reporting?program_id=${data.programId}#ask-grantees`)
-                }
-              >
-                Start a report round
-              </button>
-            </p>
-            <p className="meta">
-              To have reports scheduled automatically from the grant period instead, add a start
-              and end date with <strong>Amend this award</strong> below.
-            </p>
+            <Note
+              tone="action"
+              title="Nothing has been asked of this grantee yet"
+              action={
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={() =>
+                    onNavigate(`/reporting?program_id=${data.programId}#ask-grantees`)
+                  }
+                >
+                  Start a report round
+                </button>
+              }
+              why={
+                <>
+                  A report round asks every grant in a date range for a report by a date you
+                  choose, and needs no grant dates; that is how past grants are asked. To have
+                  reports scheduled automatically from the grant period instead, add a start and
+                  end date with <strong>Amend this award</strong> below.
+                </>
+              }
+            >
+              <p>Ask for a report from Grants &rarr; Reports.</p>
+            </Note>
           </>
         ) : (
           <>
@@ -442,7 +457,7 @@ export function AwardDetail({ awardId, onNavigate }: Props): ReactElement {
       {/* Paperwork carries the amendment form, which is how term dates get
           added -- so the "add the dates" instruction above has somewhere to
           point. Payments sit below it, as they do on the decision panel. */}
-      <AwardPaperwork awardId={awardId} />
+      <AwardPaperwork awardId={awardId} imported={data.sourceSystem !== null && data.applicationId === null} />
       <PaymentLedger awardId={awardId} />
     </>
   );

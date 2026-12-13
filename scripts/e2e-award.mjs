@@ -376,12 +376,13 @@ async function main() {
        * who arrived from the compliance desk or a search should land
        * somewhere they can keep looking rather than back at the front door.
        */
-      const crumbs = await page.locator('.crumbs').innerText();
-      truthy(`the crumb goes up to Grants (${JSON.stringify(crumbs)})`, /^Grants/.test(crumbs));
-      truthy('and names the grantee rather than the word "Grant"', /Bayou Harbor Trust/.test(crumbs));
+      const crumbs = await page.locator('.page-eyebrow').innerText();
+      truthy(`the crumb goes up to Grants (${JSON.stringify(crumbs)})`, /Grants/i.test(crumbs));
+      check('and the title names the grantee rather than the word "Grant"',
+        await page.locator('.page-header .page-title').innerText(), 'Bayou Harbor Trust');
       // Scoped to the crumb: "Grants" is also the section in the nav bar, and
       // an unscoped match is ambiguous between them.
-      await page.locator('.crumbs button').click();
+      await page.locator('.page-eyebrow button').click();
       await page.waitForURL(`${base}/awards`, { timeout: 10_000 });
       check('and it works', new URL(page.url()).pathname, '/awards');
       await page.close();
@@ -399,16 +400,23 @@ async function main() {
       const reporting = page
         .locator('section.panel')
         .filter({ has: page.getByRole('heading', { name: 'Reporting' }) });
-      const reason = await reporting.locator('.empty-reason').innerText();
       /*
        * REWORDED 2026-12. This used to assert the screen said nothing could
        * be asked without term dates -- false for every imported grant, which
        * the program-wide ask covers with no dates. Now: the usual route
-       * first, and the term-dates route second, both named.
+       * first, and the term-dates route second, both named. Since the page
+       * pattern it is an amber note carrying its button, with the longer
+       * reasoning folded behind "Why?".
        */
+      const note = reporting.locator('.note');
+      check('it is an action note', await note.getAttribute('data-tone'), 'action');
+      truthy('which says nothing has been asked yet',
+        /Nothing has been asked of this grantee yet/.test(await note.innerText()));
+      await note.locator('summary', { hasText: 'Why?' }).click();
+      const reason = await note.innerText();
       truthy(
         'without term dates, the screen points to the program-wide ask',
-        /Start a report round/.test(reason) && /needs no grant dates/.test(reason),
+        /report round/.test(reason) && /needs no grant dates/.test(reason),
       );
       const section = await reporting.innerText();
       truthy(

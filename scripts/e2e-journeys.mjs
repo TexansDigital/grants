@@ -171,7 +171,19 @@ function overview(email) {
       termStart: null, termEnd: null, reportsTotal: 1, reportsAccepted: 0,
       reportsOverdue: 0, reportsOutstanding: 1,
     }],
-    applications: [], contacts: [], totalAwardedCents: 3_500_000,
+    applications: [],
+    /*
+     * One contact who is also the sign-in, and one on file who cannot sign
+     * in and has no name -- the server sends the address as the name then,
+     * which is the case that printed an email under "Name".
+     */
+    contacts: [
+      { name: 'Rosa Delgado', email, jobTitle: 'Executive Director', isPrimary: true,
+        hasAccount: true, lastLoginAt: null },
+      { name: 'grants@bayouharbor.example.org', email: 'grants@bayouharbor.example.org',
+        jobTitle: null, isPrimary: false, hasAccount: false, lastLoginAt: null },
+    ],
+    totalAwardedCents: 3_500_000,
     hasAccount: true, lastSignInAt: null,
     signIns: [{ userId: 'u-g1', email, role: 'grantee', lastLoginAt: null }],
   };
@@ -340,6 +352,84 @@ async function main() {
       truthy('Round: the dry-run button is there',
         await start.getByRole('button', { name: 'Show me who would be asked' }).isVisible());
       check('Round: no console errors', errors, []);
+      await page.close();
+    }
+    // ---- The shape every page shares (2026-12) ----------------------------
+    /*
+     * "All of these pages look exactly the same" (Adam). Each page now opens
+     * with one header -- where you are, a title, what it is for, how it
+     * stands -- and at most one main button. These pin that, and two bugs
+     * found while building it: Programs carried a route heading per program,
+     * so the router focused whichever came first, and a fixed-width badge
+     * column on To do cut "NOT DELIVERED" to "NOT DELIV".
+     */
+    for (const [name, path] of [
+      ['To do', '/to-do'],
+      ['Reports', '/reporting'],
+      ['Programs', '/configuration'],
+      ['Organization', `/organizations/${ORG_ID}`],
+    ]) {
+      const { page, errors } = await startAt(browser, base, path);
+      await page.locator('.page-header').first().waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(400);
+      const shape = await page.evaluate(() => ({
+        headers: document.querySelectorAll('.page-header').length,
+        routeHeadings: document.querySelectorAll('[data-route-heading]').length,
+        titleIsRouteHeading: Boolean(document.querySelector('.page-header [data-route-heading]')),
+        purpose: Boolean(document.querySelector('.page-header .page-purpose')?.textContent?.trim()),
+        mainButtons: document.querySelectorAll('.page-header-action button, .page-header-action a').length,
+        clippedBadges: [...document.querySelectorAll('.badge')]
+          .filter((b) => b.scrollWidth > b.clientWidth + 1)
+          .map((b) => b.textContent),
+      }));
+      check(`Shape ${name}: one page header`, shape.headers, 1);
+      check(`Shape ${name}: exactly one route heading`, shape.routeHeadings, 1);
+      truthy(`Shape ${name}: and it is the header's title`, shape.titleIsRouteHeading);
+      truthy(`Shape ${name}: with a sentence on what the page is for`, shape.purpose);
+      truthy(`Shape ${name}: at most one main button`, shape.mainButtons <= 1);
+      check(`Shape ${name}: no badge has its text cut off`, shape.clippedBadges, []);
+      check(`Shape ${name}: no console errors`, errors, []);
+      await page.close();
+    }
+
+    // ---- The organization page says the right thing ------------------------
+    {
+      const { page } = await startAt(browser, base, `/organizations/${ORG_ID}`);
+      await page.locator('#sign-ins').waitFor({ timeout: 10_000 });
+      const body = await page.locator('main').innerText();
+      truthy('Org: does not tell staff to send an existing grantee to the claim page',
+        !/claim their grant/i.test(body));
+      truthy('Org: says what to do instead, with a button',
+        await page.locator('.note-action').getByRole('button', { name: 'Check the address' }).isVisible());
+      check('Org: one list of people, not "People" and "Who can sign in"',
+        await page.getByRole('heading', { name: 'People', exact: true }).count(), 0);
+      const signIns = await page.locator('#sign-ins').innerText();
+      truthy('Org: the sign-in shows the person’s name and job', signIns.includes('Rosa Delgado')
+        && signIns.includes('Executive Director'));
+      truthy('Org: a contact who cannot sign in is listed once, under its own heading',
+        // innerText carries the CSS uppercase, so compare case-blind.
+        signIns.toLowerCase().includes('also on file, cannot sign in')
+        && signIns.split('grants@bayouharbor.example.org').length === 2);
+      await page.close();
+    }
+
+    // ---- A jumped-to heading is not drawn like a text field ----------------
+    {
+      /*
+       * ARRIVING BY ADDRESS, not by a click. After a mouse click Chromium
+       * does not treat programmatic focus as :focus-visible, so a version of
+       * this check that clicked first passed with the bug in place. The
+       * outline Adam saw was on a page opened from a link -- a fresh load,
+       * where it does.
+       */
+      const { page } = await startAt(browser, base, '/reporting#email-grantees');
+      await page.locator('#email-grantees').waitFor({ timeout: 10_000 });
+      await page.waitForFunction(() => document.activeElement?.id === 'email-grantees-heading',
+        null, { timeout: 6_000 }).catch(() => {});
+      check('Focus: the heading it landed on has focus, for a screen reader',
+        await page.evaluate(() => document.activeElement?.id), 'email-grantees-heading');
+      check('Focus: and no outline box round it',
+        await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none');
       await page.close();
     }
   } finally {

@@ -30,7 +30,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import type { SessionUser } from './api';
-import { labelFor, type ResolvedTheme, type ThemePreference } from './theme';
+import { labelFor, shortLabelFor, type ResolvedTheme, type ThemePreference } from './theme';
 
 interface Props {
   user: SessionUser;
@@ -264,13 +264,25 @@ export function Shell({
               </div>
             ) : null}
           </nav>
-          <span className="spacer" />
-          <span className="program">
-            {user.email} · {user.role}
-          </span>
-          <button type="button" className="theme-toggle" onClick={onCycleTheme}>
-            {labelFor(themePref, resolvedTheme)}
-          </button>
+          <div className="masthead-account">
+            <span className="program" title={`${user.email} · ${user.role}`}>
+              {user.email} · {user.role}
+            </span>
+            {/*
+              One word on the button, the full sentence for a screen reader
+              and on hover. "Theme: system (light)" was what pushed this
+              button onto a row of its own at a laptop's width.
+            */}
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={onCycleTheme}
+              aria-label={labelFor(themePref, resolvedTheme)}
+              title={labelFor(themePref, resolvedTheme)}
+            >
+              {shortLabelFor(themePref)}
+            </button>
+          </div>
         </div>
       </header>
 

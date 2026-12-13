@@ -893,11 +893,15 @@ async function main() {
       await w9.locator('.findings .amount').allInnerTexts(),
       ['$25,000', '$1,250.50'],
     );
-    check(
-      'an award shows a short id, because it has no screen yet',
-      await w9.locator('.findings .ref').first().innerText(),
-      'award-ba',
-    );
+    /*
+     * It printed a short id "because it has no screen yet" -- long after the
+     * award page shipped. Every kind with a page now opens it
+     * (src/lib/healthLinks.ts, test/dataHealthLinks.test.ts).
+     */
+    // Where it goes is pinned by test/dataHealthLinks.test.ts; this fixture
+    // API has no grant page to land on.
+    check('an award row has a way to open the grant',
+      await w9.locator('.findings').getByRole('button', { name: /^Open/ }).count(), 2);
 
     const truncated = page.locator('article.check', { hasText: 'never be asked to report' });
     truthy(
@@ -905,15 +909,15 @@ async function main() {
       (await truncated.locator('.more').innerText()).includes('Showing 2 of 7'),
     );
 
-    // The organization row is the one finding that can be opened today.
+    /*
+     * An organization row opens the organization. It opened the pipeline
+     * filtered to them, which is empty for every past grantee -- most of the
+     * organizations this screen lists (2026-12).
+     */
     const ein = page.locator('article.check', { hasText: 'never checked against the IRS' });
     check('an attention check is striped as one', await ein.getAttribute('data-severity'), 'attention');
-    await ein.getByRole('button', { name: /^Applications/ }).click();
-    check(
-      'and opens the pipeline filtered to that organization',
-      new URL(page.url()).pathname + new URL(page.url()).search,
-      '/pipeline?organization_id=org-bayou-heavy',
-    );
+    check('and its row can be opened',
+      await ein.getByRole('button', { name: /^Open/ }).count(), 1);
 
     // Back, and the merge panel is embedded in its check rather than beside it.
     await goTo(page, 'Data health');
@@ -1145,7 +1149,7 @@ async function main() {
     pageTz.on('pageerror', (e) => tzErrors.push(String(e)));
     await stubApi(pageTz, { role: 'admin' });
     await pageTz.goto(`${base}/configuration`);
-    await pageTz.locator('.state h1, .panel h2').first().waitFor();
+    await pageTz.locator('.page-title, .state h3, .panel h2').first().waitFor();
 
     truthy('an admin is offered a way to create a program',
       await pageTz.getByRole('button', { name: 'New program' }).isVisible());
@@ -1374,7 +1378,7 @@ async function main() {
     const page2 = await ctx2.newPage();
     await stubApi(page2, { role: 'reviewer' });
     await page2.goto(`${base}/configuration`);
-    await page2.getByRole('heading', { name: 'Configuration' }).or(page2.locator('.state h1')).first().waitFor();
+    await page2.getByRole('heading', { name: 'Programs', exact: true }).or(page2.locator('.state h3')).first().waitFor();
 
     /*
      * ON THE CONFIGURATION SCREEN, which is where the panel lives for an

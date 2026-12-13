@@ -18,7 +18,9 @@
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { ApiError, api } from './api';
-import type { OrganizationOverview, SignInAccount } from './api';
+import type { OrganizationContact, OrganizationOverview, SignInAccount } from './api';
+import { Note, PageHeader } from './PageHeader';
+import { scrollToFragment } from './scrollToFragment';
 import { formatCents } from '../../src/lib/money';
 import { formatDay } from './reportWording';
 
@@ -87,65 +89,115 @@ export function OrganizationDetail({ organizationId, onNavigate }: Props): React
 
   const funded = data.awards.length;
   const overdue = data.awards.reduce((n, a) => n + a.reportsOverdue, 0);
+  const canSignIn = data.signIns.length > 0;
 
   return (
     <>
-      <section className="panel">
-        {/* Up to the section, not back to the landing page -- see the note
-            on the award page's crumbs for why. */}
-        <div className="crumbs">
-          <button type="button" className="linklike" onClick={() => onNavigate('/organizations')}>
-            Organizations
-          </button>
-          <span aria-hidden="true">/</span>
-          <span>{data.legalName}</span>
-        </div>
+      <PageHeader
+        crumb={{ label: 'Organizations', onClick: () => onNavigate('/organizations') }}
+        title={data.legalName}
+        badge={<span className={`badge badge-${data.status}`}>{data.status}</span>}
+        purpose="Everything the Foundation knows about this nonprofit: its grants, its applications, and who can sign in for it."
+        status={
+          <>
+            <span>
+              <strong>{funded}</strong> {funded === 1 ? 'grant' : 'grants'} ·{' '}
+              <strong>{formatCents(data.totalAwardedCents)}</strong> awarded
+            </span>
+            <span>
+              {overdue === 0 ? 'No reports overdue' : <strong>{overdue} reports overdue</strong>}
+            </span>
+            <span>Last signed in: {data.lastSignInAt ? day(data.lastSignInAt) : 'never'}</span>
+          </>
+        }
+      />
 
-        <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>{data.legalName}</h2>
-          <span className={`badge badge-${data.status}`}>{data.status}</span>
-        </div>
-
-        {/*
-          A MERGED RECORD SAYS SO FIRST. Everything below it is the history of
-          a record that is no longer the live one, and somebody who reads the
-          grants without reading this would draw conclusions from a duplicate.
-        */}
-        {data.mergedIntoId ? (
-          <p role="status" className="empty-reason">
-            This record was merged into <strong>{data.mergedIntoName}</strong>. What follows is
-            kept for the audit trail; the live record is the other one.{' '}
+      {/*
+        A MERGED RECORD SAYS SO FIRST. Everything below it is the history of
+        a record that is no longer the live one, and somebody who reads the
+        grants without reading this would draw conclusions from a duplicate.
+      */}
+      {data.mergedIntoId ? (
+        <Note
+          tone="problem"
+          title={<>This record was merged into {data.mergedIntoName}.</>}
+          action={
             <button
               type="button"
-              className="linklike"
+              className="btn small"
               onClick={() => onNavigate(`/organizations/${data.mergedIntoId}`)}
             >
-              Open it
+              Open the live record
             </button>
-          </p>
-        ) : null}
+          }
+        >
+          <p>What follows is kept for the audit trail only.</p>
+        </Note>
+      ) : null}
 
-        {/*
-          THE BLOCKING QUESTION, ABOVE THE FACTS. Only shown when they have a
-          grant: "nobody can sign in" is a problem for a grantee who owes a
-          report and merely a fact for an organization that has only ever
-          applied.
-        */}
-        {funded > 0 && data.lastSignInAt === null ? (
-          <p role="status" className="empty-reason">
-            Nobody at this organization has ever signed in, so no reminder from Steward has been
-            shown to reach them — whatever becomes overdue. Somebody has to write to them and ask
-            them to claim their grant at the public site.
-            {data.hasAccount ? (
+      {/*
+        THE BLOCKING QUESTION, ABOVE THE FACTS. Only for a grantee: "nobody
+        has signed in" is a problem for an organization that owes a report and
+        merely a fact for one that has only ever applied.
+
+        IT USED TO SAY "ask them to claim their grant at the public site",
+        which was wrong for every 2025 grantee: the import already made their
+        account, and a claim would have queued a duplicate for review. What
+        the reader can actually do is check the address the report email will
+        go to. Only an organization with NO account is sent to the claim page.
+      */}
+      {funded > 0 && data.lastSignInAt === null && !data.mergedIntoId ? (
+        canSignIn ? (
+          <Note
+            tone="action"
+            title="Nobody here has signed in yet"
+            action={
+              <button
+                type="button"
+                className="btn small secondary"
+                onClick={() => scrollToFragment('#sign-ins')}
+              >
+                Check the address
+              </button>
+            }
+            why={
               <>
-                {' '}
-                An account exists for them, but it was created from the grant import rather than
-                by anybody here, so it is no evidence the address works.
+                Steward has never seen anybody from this organization sign in, so nothing yet
+                shows that our emails reach them. The account was created by the grant import,
+                not by anybody there, so the address has never been tested. If a report email is
+                refused, it appears on To do.
               </>
-            ) : null}
-          </p>
-        ) : null}
+            }
+          >
+            <p>
+              Report emails go to the address under <strong>Who can sign in</strong>. Check it
+              before you send.
+            </p>
+          </Note>
+        ) : (
+          <Note
+            tone="problem"
+            title="Nobody can sign in for this organization"
+            why={
+              <>
+                Their grant was imported without an email address, so there is nobody for a
+                report email to go to. A claim made at the public page is reviewed under Past
+                grantees before it creates an account.
+              </>
+            }
+          >
+            <p>
+              No report email can reach them. Write to them yourself and ask them to tell us who
+              they are at the <strong>/tell-us</strong> page.
+            </p>
+          </Note>
+        )
+      ) : null}
 
+      <section className="panel" aria-labelledby="org-details-heading">
+        <div className="panel-head">
+          <h2 id="org-details-heading">Details</h2>
+        </div>
         <dl className="facts">
           <div>
             <dt>EIN</dt>
@@ -155,22 +207,6 @@ export function OrganizationDetail({ organizationId, onNavigate }: Props): React
                 <span className="badge">Unverified</span>
               ) : null}
             </dd>
-          </div>
-          <div>
-            <dt>Total awarded</dt>
-            <dd>{formatCents(data.totalAwardedCents)}</dd>
-          </div>
-          <div>
-            <dt>Grants</dt>
-            <dd>{funded}</dd>
-          </div>
-          <div>
-            <dt>Applications</dt>
-            <dd>{data.applications.length}</dd>
-          </div>
-          <div>
-            <dt>Reports overdue</dt>
-            <dd>{overdue === 0 ? 'None' : <strong>{overdue}</strong>}</dd>
           </div>
           <div>
             <dt>Annual budget</dt>
@@ -195,18 +231,6 @@ export function OrganizationDetail({ organizationId, onNavigate }: Props): React
               ) : (
                 '—'
               )}
-            </dd>
-          </div>
-          <div>
-            <dt>Last signed in</dt>
-            <dd>
-              {/*
-                NOT "can sign in", which this said and which was false
-                comfort: the awards importer creates an account for every
-                imported grant, so that read Yes for thirteen nonprofits none
-                of whom had ever opened the system.
-              */}
-              {data.lastSignInAt ? day(data.lastSignInAt) : 'Never'}
             </dd>
           </div>
         </dl>
@@ -340,60 +364,10 @@ export function OrganizationDetail({ organizationId, onNavigate }: Props): React
         )}
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>People</h2>
-          {data.contacts.length > 0 ? <span className="count">{data.contacts.length}</span> : null}
-        </div>
-        {data.contacts.length === 0 ? (
-          <p className="empty-reason">
-            No contacts recorded. Imported grants carry no contact details; a name and address
-            arrive when somebody claims the grant.
-          </p>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <caption className="sr-only">People at this organization</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Email</th>
-                  <th scope="col">Role</th>
-                  <th scope="col">Account</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.contacts.map((c) => (
-                  <tr key={c.email}>
-                    <td>
-                      {c.name}
-                      {c.isPrimary ? <span className="badge">Primary</span> : null}
-                    </td>
-                    <td>{c.email}</td>
-                    <td>{c.jobTitle ?? '—'}</td>
-                    <td>
-                      {c.hasAccount ? (
-                        <>
-                          Yes
-                          <span className="meta">
-                            {c.lastLoginAt ? `last in ${day(c.lastLoginAt)}` : 'never signed in'}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="meta">No</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
       <SignInsPanel
         organizationId={data.id}
         accounts={data.signIns}
+        contacts={data.contacts}
         onChanged={() => setReloadKey((k) => k + 1)}
       />
     </>
@@ -411,12 +385,29 @@ export function OrganizationDetail({ organizationId, onNavigate }: Props): React
 function SignInsPanel({
   organizationId,
   accounts,
+  contacts,
   onChanged,
 }: {
   organizationId: string;
   accounts: SignInAccount[];
+  contacts: OrganizationContact[];
   onChanged: () => void;
 }): ReactElement {
+  /*
+   * ONE LIST OF PEOPLE, NOT TWO (2026-12).
+   *
+   * "People" (contacts) and "Who can sign in" (accounts) sat one above the
+   * other and mostly listed the same address twice -- with the address in
+   * the Name column, because the server falls back to the email when no name
+   * was recorded. Now each sign-in shows the person's name and job title when
+   * a contact with that address exists, and contacts who cannot sign in are
+   * listed once, underneath, as people on file.
+   */
+  const byEmail = new Map(contacts.map((c) => [c.email.toLowerCase(), c]));
+  const realName = (c: OrganizationContact | undefined): string | null =>
+    c && c.name.trim() !== '' && c.name.toLowerCase() !== c.email.toLowerCase() ? c.name : null;
+  const accountEmails = new Set(accounts.map((a) => a.email.toLowerCase()));
+  const onFileOnly = contacts.filter((c) => !accountEmails.has(c.email.toLowerCase()));
   const [done, setDone] = useState<string | null>(null);
   return (
     <section className="panel" id="sign-ins" aria-labelledby="sign-ins-heading">
@@ -444,6 +435,8 @@ function SignInsPanel({
               key={a.userId}
               organizationId={organizationId}
               account={a}
+              name={realName(byEmail.get(a.email.toLowerCase()))}
+              jobTitle={byEmail.get(a.email.toLowerCase())?.jobTitle ?? null}
               onChanged={(msg) => {
                 setDone(msg);
                 onChanged();
@@ -452,6 +445,23 @@ function SignInsPanel({
           ))}
         </ul>
       )}
+      {onFileOnly.length > 0 ? (
+        <>
+          <h3 className="after-facts">Also on file, cannot sign in</h3>
+          <ul className="signin-list">
+            {onFileOnly.map((c) => (
+              <li key={c.email} className="signin-row">
+                <div className="signin-who">
+                  {realName(c) ? <span className="signin-name">{realName(c)}</span> : null}
+                  {c.jobTitle ? <span className="meta">{c.jobTitle}</span> : null}
+                  <span className="signin-email">{c.email}</span>
+                </div>
+                {c.isPrimary ? <span className="badge">Primary contact</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -459,10 +469,14 @@ function SignInsPanel({
 function SignInRow({
   organizationId,
   account,
+  name,
+  jobTitle,
   onChanged,
 }: {
   organizationId: string;
   account: SignInAccount;
+  name: string | null;
+  jobTitle: string | null;
   onChanged: (message: string) => void;
 }): ReactElement {
   const [editing, setEditing] = useState(false);
@@ -499,10 +513,12 @@ function SignInRow({
 
   return (
     <li className="signin-row">
-      <div>
-        <span className="signin-email">{account.email}</span>{' '}
+      <div className="signin-who">
+        {name ? <span className="signin-name">{name}</span> : null}
+        {jobTitle ? <span className="meta">{jobTitle}</span> : null}
+        <span className="signin-email">{account.email}</span>
         <span className="meta">
-          {account.lastLoginAt ? `last signed in ${day(account.lastLoginAt)}` : 'never signed in'}
+          {account.lastLoginAt ? `Last signed in ${day(account.lastLoginAt)}` : 'Never signed in'}
         </span>
       </div>
       {editing ? (

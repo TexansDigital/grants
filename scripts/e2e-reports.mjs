@@ -480,8 +480,10 @@ async function main() {
       );
       console.log(`        sizes in play: ${sizes.join(', ')}`);
       /*
-       * FOUR SIZES, EACH WITH ONE JOB: the screen name, a band heading, the
-       * body and its labels, a badge. It was four before this work too, but
+       * FOUR SIZES, EACH WITH ONE JOB: the screen name, a section heading
+       * (a band, or a step of the round), the body and its labels, a badge.
+       * The screen name grew to 28px with the page header in 2026-12; the
+       * count is what is held, not the values. It was four before this work too, but
        * one of them was doing two jobs -- 16px was both a band-level heading
        * and a filter caption -- which is what "no real structure" felt like.
        */
@@ -549,7 +551,7 @@ async function main() {
        * below the bottom edge, so clicking a nonprofit's name looked like it
        * did nothing at all.
        */
-      const seen = await page.locator('section.panel').last().evaluate((el) => {
+      const seen = await page.locator('section.report-detail').evaluate((el) => {
         const r = el.getBoundingClientRect();
         return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: window.innerHeight };
       });
@@ -683,8 +685,8 @@ async function main() {
 
       // ---- the panel's own type census -------------------------------------
       const panelSizes = await page.evaluate(() => {
-        const panel = document.querySelectorAll('section.panel');
-        const el = panel[panel.length - 1];
+        // By class: the round's two step cards are panels too, and sit last.
+        const el = document.querySelector('section.report-detail');
         const seen = new Set();
         for (const n of el.querySelectorAll('*')) {
           if (n.tagName === 'OPTION') continue;
@@ -886,7 +888,7 @@ async function main() {
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
 
-      const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
+      const panel = page.locator('#email-grantees');
       check('the panel is there for an admin', await panel.count(), 1);
       check(
         'and nothing has been asked of the server yet',
@@ -951,7 +953,7 @@ async function main() {
       await stubReminders(page, [PLAN_ONE], sent);
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
-      const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
+      const panel = page.locator('#email-grantees');
       await panel.getByRole('button', { name: /^Preview (today\u2019s emails|again)$/ }).click();
       await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
 
@@ -974,7 +976,7 @@ async function main() {
       );
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
-      const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
+      const panel = page.locator('#email-grantees');
       await panel.getByRole('button', { name: /^Preview (today\u2019s emails|again)$/ }).click();
       await panel.locator('[role="status"]').waitFor({ timeout: 10_000 });
 
@@ -1009,7 +1011,7 @@ async function main() {
       await stubReminders(page, [PLAN_ONE], []);
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
-      const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
+      const panel = page.locator('#email-grantees');
       await panel.getByRole('button', { name: /^Preview (today\u2019s emails|again)$/ }).click();
       await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
       /*
@@ -1040,7 +1042,7 @@ async function main() {
       await page.locator('table').waitFor({ timeout: 10_000 });
       check(
         'a reviewer is not offered a way to mail every grantee',
-        await page.locator('.panel-decide', { has: page.locator('#reminder-note') }).count(),
+        await page.locator('#email-grantees').count(),
         0,
       );
       await page.close();

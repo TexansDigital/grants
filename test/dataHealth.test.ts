@@ -367,12 +367,42 @@ describe('EIN state', () => {
     expect(c.rows[0]!.id).toBe(o);
   });
 
-  it('flags one that holds a grant', async () => {
+  it('flags one that holds a grant made in Steward', async () => {
+    const p = await program();
+    const o = await org({ ein: null });
+    const app = await submittedApplication(o, p);
+    await award(o, p.programId, { applicationId: app });
+
+    expect(check(await dataHealth(db, admin), 'organization_no_ein').count).toBe(1);
+    expect(check(await dataHealth(db, admin), 'organization_no_ein_past').count).toBe(0);
+  });
+
+  /*
+   * The 2025 grantees: imported, paid, no EIN. Thirteen of them sat under
+   * "blocking" in production on a week nothing was waiting on an EIN.
+   */
+  it('puts a past grantee with only imported grants under attention, not blocking', async () => {
+    const p = await program();
+    const o = await org({ ein: null, name: 'Fifth Ward Reading Room' });
+    await award(o, p.programId); // the helper's default is an imported grant
+
+    const report = await dataHealth(db, admin);
+    expect(check(report, 'organization_no_ein').count).toBe(0);
+    const past = check(report, 'organization_no_ein_past');
+    expect(past.severity).toBe('attention');
+    expect(past.rows.map((r) => r.id)).toEqual([o]);
+    expect(past.rows[0]!.title).toBe('Fifth Ward Reading Room');
+  });
+
+  it('moves a past grantee back to blocking once they apply again', async () => {
     const p = await program();
     const o = await org({ ein: null });
     await award(o, p.programId);
+    await submittedApplication(o, p);
 
-    expect(check(await dataHealth(db, admin), 'organization_no_ein').count).toBe(1);
+    const report = await dataHealth(db, admin);
+    expect(check(report, 'organization_no_ein').rows.map((r) => r.id)).toEqual([o]);
+    expect(check(report, 'organization_no_ein_past').count).toBe(0);
   });
 
   it('does not count a DRAFT application as being in play', async () => {
@@ -404,7 +434,7 @@ describe('EIN state', () => {
     const p = await program();
     const noEin = await org({ ein: null });
     const unverified = await org({ ein: '781234567', verifiedAt: null });
-    await award(noEin, p.programId);
+    await submittedApplication(noEin, p);
     await award(unverified, p.programId);
 
     const report = await dataHealth(db, admin);

@@ -30,19 +30,9 @@ import { findDuplicateCandidates } from './merge';
 import { NEEDS_PERIODS_SQL } from './reportPeriods';
 import { nowIso } from './time';
 
-/** What a row points at. The UI turns this into a link where a screen exists. */
-export type HealthKind =
-  | 'award'
-  | 'organization'
-  | 'application'
-  | 'report_period'
-  | 'attachment'
-  /*
-   * Something the system recorded about itself, pointing at no record. Its id
-   * is an error code rather than a row id, so the UI must not offer to open it
-   * or print a truncated id in place of a link.
-   */
-  | 'system';
+/** What a row points at. Defined beside where each kind opens. */
+export type { HealthKind } from './healthLinks';
+import type { HealthKind } from './healthLinks';
 
 export type Severity = 'blocking' | 'attention' | 'informational';
 
@@ -152,6 +142,21 @@ const ORG_IN_PLAY = `(
              AND ap.deleted_at IS NULL)
   OR EXISTS (SELECT 1 FROM awards aw
               WHERE aw.organization_id = o.id AND aw.deleted_at IS NULL)
+)`;
+
+/*
+ * An organization doing something in Steward now: a submitted application,
+ * or a grant made here rather than imported. The test that separates a past
+ * grantee (nothing waits on their EIN) from a live one (an award does).
+ */
+const ORG_ACTIVE_IN_STEWARD = `(
+  EXISTS (SELECT 1 FROM applications ap
+           WHERE ap.organization_id = o.id
+             AND ap.submitted_at IS NOT NULL
+             AND ap.deleted_at IS NULL)
+  OR EXISTS (SELECT 1 FROM awards aw
+              WHERE aw.organization_id = o.id AND aw.deleted_at IS NULL
+                AND aw.source_system IS NULL)
 )`;
 
 interface CheckSpec {
@@ -492,10 +497,10 @@ function specs(now: string): CheckSpec[] {
     {
       key: 'organization_no_ein',
       label: 'Organizations with no EIN',
-      guidance: 'Required before an award. These have applied or hold a grant.',
+      guidance: 'Required before an award. These have applied, or hold a grant made in Steward.',
       severity: 'blocking',
       kind: 'organization',
-      sql: org(`(o.ein IS NULL OR o.ein = '')`),
+      sql: org(`(o.ein IS NULL OR o.ein = '') AND ${ORG_ACTIVE_IN_STEWARD}`),
       binds: [ROWS_PER_CHECK],
       row: (r) => ({
         id: str(r.id),
@@ -506,6 +511,33 @@ function specs(now: string): CheckSpec[] {
     },
 
     // ---- attention --------------------------------------------------------
+    {
+      /*
+       * PAST GRANTEES WITH NO EIN ARE NOT BLOCKING ANYTHING (2026-12).
+       *
+       * Every 2025 grantee was imported from a spreadsheet with no EIN, so all
+       * thirteen sat under "blocking" -- the top of the page, in red -- on the
+       * week the only job was to ask them for a report, which needs no EIN.
+       * Nothing is waiting on these: the money went out months ago. It becomes
+       * blocking again the moment they apply or are awarded through Steward,
+       * via the check above.
+       */
+      key: 'organization_no_ein_past',
+      label: 'Past grantees with no EIN',
+      guidance:
+        'Imported grants only, already paid, so nothing is held up. Add the EIN from their ' +
+        'organization page when you have it; it is needed before their next award.',
+      severity: 'attention',
+      kind: 'organization',
+      sql: org(`(o.ein IS NULL OR o.ein = '') AND NOT ${ORG_ACTIVE_IN_STEWARD}`),
+      binds: [ROWS_PER_CHECK],
+      row: (r) => ({
+        id: str(r.id),
+        title: str(r.legal_name),
+        detail: 'no EIN on record',
+        amountCents: null,
+      }),
+    },
     {
       key: 'ein_unverified',
       label: 'EINs never checked against the IRS file',

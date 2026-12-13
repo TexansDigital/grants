@@ -22,9 +22,10 @@
  */
 
 import { useEffect, useState } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { ApiError, api } from './api';
 import type { TodoItem } from './api';
+import { PageHeader } from './PageHeader';
 
 interface Props {
   onNavigate: (path: string) => void;
@@ -138,10 +139,9 @@ export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
      * that never answered would be the worst lie in the system.
      */
     return (
+      <>
+      <TodoHeader status="Could not load" />
       <section className="panel">
-        <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>To do</h2>
-        </div>
         <p role="alert" className="todo-failed">
           This list could not be loaded, so it is not showing anything — including anything that
           might be outstanding. Reload the page. If it keeps failing, check Reporting and Past
@@ -149,26 +149,21 @@ export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
         </p>
         <p className="meta">{error.message}</p>
       </section>
+      </>
     );
   }
 
   if (items === null) {
     return (
-      <section className="panel">
-        <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>To do</h2>
-        </div>
-        <p className="meta">Loading…</p>
-      </section>
+      <TodoHeader status="Loading…" />
     );
   }
 
   if (items.length === 0 && complete) {
     return (
+      <>
+      <TodoHeader status="Nothing waiting" />
       <section className="panel">
-        <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>To do</h2>
-        </div>
         <div className="empty">
           <p>Nothing is waiting on you.</p>
           {isAdmin ? (
@@ -191,15 +186,30 @@ export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
           )}
         </div>
       </section>
+      </>
     );
   }
 
   return (
+    <>
+      <TodoHeader
+        status={
+          <>
+            <span>
+              <strong>{items.length}</strong> {items.length === 1 ? 'thing' : 'things'} waiting
+            </span>
+            {GROUPS.map((g) => {
+              const n = items.filter((i) => i.urgency === g.urgency).length;
+              return n > 0 ? (
+                <span key={g.urgency}>
+                  {n} {g.heading.toLowerCase()}
+                </span>
+              ) : null;
+            })}
+          </>
+        }
+      />
     <section className="panel">
-      <div className="panel-head">
-        <h2 tabIndex={-1} data-route-heading>To do</h2>
-        <span className="count">{items.length}</span>
-      </div>
 
       {complete ? null : (
         <p role="status" className="todo-partial">
@@ -250,5 +260,22 @@ export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
         );
       })}
     </section>
+    </>
+  );
+}
+
+/*
+ * The same header in every state of this screen -- loading, failed, empty
+ * and full -- so the page does not change shape under the reader while it
+ * loads.
+ */
+function TodoHeader({ status }: { status: ReactNode }): ReactElement {
+  return (
+    <PageHeader
+      eyebrow="Start here"
+      title="To do"
+      purpose="Everything waiting on somebody at the Foundation, most urgent first. Each button opens the page where that job is done."
+      status={status}
+    />
   );
 }

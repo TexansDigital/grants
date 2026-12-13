@@ -26,9 +26,17 @@ import type { AwardPaperwork as Paperwork } from './api';
 import { formatCents } from '../../src/lib/money';
 import { AwardAmendments } from './AwardAmendments';
 import { formatDayShort, formatMomentShort } from './reportWording';
+import { Note } from './PageHeader';
 
 interface Props {
   awardId: string;
+  /**
+   * Recorded from a spreadsheet of past grants rather than made here. Its
+   * paperwork was handled before Steward existed, so a blank date means "not
+   * written down here", not "missing" -- and it was shown in bold red as
+   * "Not yet" on every 2025 grant, paid in full months ago (Adam, 2026-12).
+   */
+  imported?: boolean;
 }
 
 /** Today, as the value a date input wants. */
@@ -36,7 +44,7 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function AwardPaperwork({ awardId }: Props): ReactElement | null {
+export function AwardPaperwork({ awardId, imported = false }: Props): ReactElement | null {
   const [data, setData] = useState<Paperwork | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -97,8 +105,10 @@ export function AwardPaperwork({ awardId }: Props): ReactElement | null {
     */}
     <AwardAmendments awardId={awardId} award={data} onAmended={() => void load()} />
 
-    <section className="panel">
-      <h3>Before funds are released</h3>
+    <section className="panel" aria-labelledby="paperwork-heading">
+      <div className="panel-head">
+        <h2 id="paperwork-heading">{imported ? 'Paperwork' : 'Before funds are released'}</h2>
+      </div>
 
       {error && (
         <p className="banner danger" role="alert">
@@ -111,7 +121,15 @@ export function AwardPaperwork({ awardId }: Props): ReactElement | null {
         </p>
       )}
 
-      {data.declinedByGranteeAt ? (
+      {imported && !data.declinedByGranteeAt ? (
+        <Note tone="info">
+          <p>
+            This grant was made before Steward, so its W-9, agreement and media release were
+            handled outside it. A blank date here means it was not recorded here, not that it is
+            missing. Record a date only if you want it on file.
+          </p>
+        </Note>
+      ) : data.declinedByGranteeAt ? (
         <p className="banner danger" role="alert">
           {data.organizationName} did not accept this award
           {data.granteeResponseNote ? `: ${data.granteeResponseNote}` : '.'}
@@ -133,7 +151,7 @@ export function AwardPaperwork({ awardId }: Props): ReactElement | null {
         nothing could say before: money is scheduled against an award whose
         paperwork is not in. Not a refusal -- a fact, beside the schedule.
       */}
-      {data.outstanding > 0 && data.scheduledCents > 0 && !data.declinedByGranteeAt && (
+      {!imported && data.outstanding > 0 && data.scheduledCents > 0 && !data.declinedByGranteeAt && (
         /* A warning, not an error: nothing failed. It wore the "Error:"
            prefix beside an Active pill, which read as three contradicting
            signals (2026-12 review). Worded as the next step. */
@@ -162,6 +180,8 @@ export function AwardPaperwork({ awardId }: Props): ReactElement | null {
                 <td>
                   {d.receivedAt ? (
                     formatDayShort(d.receivedAt)
+                  ) : imported ? (
+                    <span className="meta">Not recorded</span>
                   ) : (
                     <strong data-overdue="true">Not yet</strong>
                   )}

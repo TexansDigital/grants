@@ -16,8 +16,12 @@ import type {
 import { formatDay } from './reportWording';
 import { AwardsImport } from './AwardsImport';
 import { NewProgram, NewCycle, CycleStatusButton } from './Configure';
+import { PageHeader } from './PageHeader';
 
 interface Props {
+  /** In-app navigation. The checklist's links used plain <a href>, which
+      reloaded the whole app to move between two of its own screens. */
+  onNavigate: (path: string) => void;
   programs: ProgramRow[];
   cycles: CycleRow[];
   forms: FormSummary[];
@@ -36,6 +40,7 @@ interface Props {
 }
 
 export function Home({
+  onNavigate,
   programs,
   cycles,
   forms,
@@ -73,9 +78,19 @@ export function Home({
 
   return (
     <>
+        <PageHeader
+          eyebrow="Settings"
+          title="Programs"
+          purpose="Each program's application rounds, forms and report questions, and the checklist for asking its grantees for reports."
+          status={
+            <span>
+              {programs.length === 1 ? '1 program' : `${programs.length} programs`}
+            </span>
+          }
+        />
         {programs.length === 0 && (
           <div className="state">
-            <h1>No programs yet</h1>
+            <h3>No programs yet</h3>
             <p>
               A program holds its application rounds, forms and report questions. Add one with
               the button below.
@@ -89,9 +104,10 @@ export function Home({
           return (
             <section className="panel" key={p.id}>
               <div className="panel-head">
-                <h2 tabIndex={-1} data-route-heading>
-                  {p.name}
-                </h2>
+                {/* Not the route heading: there is one of these per program, and
+                    the router focuses the FIRST [data-route-heading] it finds. The
+                    page's own title above is the one to land on. */}
+                <h2>{p.name}</h2>
                 <span className={`badge badge-${p.status}`}>{p.status}</span>
                 {p.fiscal_year !== null && <span className="meta">FY{p.fiscal_year}</span>}
                 <span className="meta">{LATE_RULE[p.compliance_policy] ?? `Late reports: ${p.compliance_policy}`}</span>
@@ -117,6 +133,7 @@ export function Home({
               */}
               {isAdmin && (
                 <ReportRoundChecklist
+                  onNavigate={onNavigate}
                   programId={p.id}
                   forms={programForms}
                   refreshKey={roundKey}
@@ -304,12 +321,14 @@ const FORM_STATUS: Record<string, string> = {
  * sees the same checklist.
  */
 function ReportRoundChecklist({
+  onNavigate,
   programId,
   forms,
   refreshKey,
   onOpenForm,
   onChanged,
 }: {
+  onNavigate: (path: string) => void;
   programId: string;
   forms: FormSummary[];
   refreshKey: number;
@@ -380,6 +399,7 @@ function ReportRoundChecklist({
                 {isNext && s.action && (
                   <StepAction
                     action={s.action}
+                    onNavigate={onNavigate}
                     programId={programId}
                     onOpenForm={onOpenForm}
                     onChanged={onChanged}
@@ -513,11 +533,13 @@ export function roundSteps(
 
 function StepAction({
   action,
+  onNavigate,
   programId,
   onOpenForm,
   onChanged,
 }: {
   action: StepActionSpec;
+  onNavigate: (path: string) => void;
   programId: string;
   onOpenForm: (id: string) => void;
   onChanged: () => void;
@@ -525,9 +547,9 @@ function StepAction({
   if (action.kind === 'link') {
     return (
       <p>
-        <a className="btn small" href={action.href}>
+        <button type="button" className="btn small" onClick={() => onNavigate(action.href)}>
           {action.label}
-        </a>
+        </button>
       </p>
     );
   }

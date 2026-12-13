@@ -50,6 +50,12 @@ export function nextPreference(pref: ThemePreference, resolved: ResolvedTheme): 
   return 'system';
 }
 
+/** The button's visible face: one word, so the masthead stays one line. */
+export function shortLabelFor(pref: ThemePreference): string {
+  if (pref === 'system') return 'Auto theme';
+  return pref === 'dark' ? 'Dark theme' : 'Light theme';
+}
+
 export function labelFor(pref: ThemePreference, resolved: ResolvedTheme): string {
   if (pref === 'system') return `Theme: system (${resolved})`;
   return `Theme: ${pref}`;
