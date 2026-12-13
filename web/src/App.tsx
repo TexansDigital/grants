@@ -861,7 +861,13 @@ export function App(): ReactElement {
 
   if (route.name === 'form') {
     if (!form) return <Message title="Loading"><p>Loading…</p></Message>;
-    return <FormRenderer def={form} onBack={() => navigate('/')} />;
+    /*
+     * BACK TO WHERE "Read it" WAS PRESSED. This went to '/', the To do page,
+     * so a coordinator reading the draft report form before publishing it
+     * closed the preview and lost the Publish button (2026-12, found on the
+     * live site). Every form preview is opened from the Programs page.
+     */
+    return <FormRenderer def={form} onBack={() => navigate('/configuration')} />;
   }
 
   if (!home) return <Message title="Loading"><p>Loading…</p></Message>;

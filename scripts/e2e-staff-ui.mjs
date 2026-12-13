@@ -447,6 +447,23 @@ async function stubApi(page, { role }) {
 
     if (p === '/api/cycles') return json(route, { cycles: cyclesState });
     if (p === '/api/forms') return json(route, { forms: [] });
+    if (p === '/api/forms/f-preview') {
+      return json(route, {
+        form: {
+          id: 'f-preview', program_id: 'p1', stage_id: null, kind: 'report',
+          name: 'Preview check form', version: 2, status: 'draft',
+          sections: [{
+            id: 's1', section_key: 'what', title: 'What happened', description: null, sort_order: 1,
+            fields: [{
+              id: 'fd1', field_key: 'made_possible', label: 'What did this grant make possible?',
+              help_text: null, field_type: 'long_text', is_required: true, sort_order: 1,
+              options: [], validation: {}, conditional_on_field_id: null, conditional_value: null,
+              maps_to: null, section_id: 's1',
+            }],
+          }],
+        },
+      });
+    }
     /*
      * The Programs page checklist (2026-12). Unstubbed it 404s, the page
      * shows its "could not work out where the report round stands" alert,
@@ -1145,6 +1162,18 @@ async function main() {
     ]);
     truthy('and the screen re-reads, so the new program is on it',
       (await pageTz.locator('.panel h2').first().innerText()).includes('Neighborhood Resilience Fund'));
+    /*
+     * CLOSING A FORM PREVIEW RETURNS TO PROGRAMS. It went to the To do page,
+     * away from the Publish button the coordinator had opened the preview to
+     * decide on. No harness opened a preview, which is how it shipped.
+     */
+    await pageTz.goto(`${base}/forms/f-preview`);
+    await pageTz.getByRole('button', { name: 'Close preview' }).click();
+    await pageTz.waitForURL(/\/configuration$/, { timeout: 10_000 }).catch(() => {});
+    check('closing a form preview goes back to the Programs page',
+      new URL(pageTz.url()).pathname, '/configuration');
+    await pageTz.locator('.panel h2').first().waitFor();
+
     // Opt-in picture of the Programs page, for a person to look at.
     if (process.env.STEWARD_SHOT_PROGRAMS) {
       await pageTz.locator('.round-checklist').first().waitFor();
