@@ -72,6 +72,48 @@ describe('requesting a sign-in link', () => {
     expect(await known.clone().text()).toBe(await unknown.clone().text());
   });
 
+  it('answers identically even when the email cannot be built', async () => {
+    /*
+     * THE LEAK THIS PINS. With APPLICANT_BASE_URL empty -- as staging has it --
+     * building the link threw inside the send, and only for an address that
+     * EXISTS, because only then is a link built. A known address got 500 and
+     * an unknown one got the neutral 200: account discovery by status code.
+     * Found by a debugging review in 2026-12.
+     */
+    const broken = { ...env(), APPLICANT_BASE_URL: '' } as Env;
+    const { email } = await applicant();
+    const known = await post('/api/auth/request-link', { email }, broken);
+    const unknown = await post('/api/auth/request-link', { email: 'nobody3@example.org' }, broken);
+
+    expect(known.status).toBe(200);
+    expect(known.status).toBe(unknown.status);
+    expect(await known.clone().text()).toBe(await unknown.clone().text());
+
+    // And somebody finds out: it is logged where the nightly alert looks.
+    const logged = await db
+      .prepare(`SELECT severity FROM error_log WHERE code = 'SIGN_IN_LINK_NOT_SENT'`)
+      .first<{ severity: string }>();
+    expect(logged?.severity).toBe('error');
+  });
+
+  it('does not tell a grantee they have an application', async () => {
+    /*
+     * The reply said "If that address has an application with us" until
+     * 2026-12. The thirteen 2025 grantees about to use this have no
+     * application in this system -- they were imported -- so the first
+     * sentence they read about their own account was false. The same class
+     * was on the verify page ("Sign in to your application") and the expired
+     * link page ("Your application is safe"); all three are pinned here.
+     */
+    const reply = await (await post('/api/auth/request-link', { email: 'nobody@example.org' })).text();
+    expect(reply).toContain('on file with us');
+    expect(reply.toLowerCase()).not.toContain('application');
+
+    const verify = await (await call('/auth/verify?token=abc123')).text();
+    expect(verify).toContain('Finish signing in');
+    expect(verify.toLowerCase()).not.toContain('your application');
+  });
+
   it('answers identically for a staff address, and issues them nothing', async () => {
     // Two separate properties. The identical answer stops the endpoint saying
     // which addresses are staff; issuing no token stops it being a way around
@@ -309,6 +351,64 @@ describe('completing sign-in', () => {
     await issueLoginToken(db, ctxFor(null), { userId, email });
     const html = await (await submit(first.token)).text();
     expect(html).toContain('newer sign-in link');
+  });
+
+  /*
+   * A FORM POST IN A PHONE'S MAIL BROWSER GETS A PAGE, NEVER JSON. Found on
+   * 2026-12-13: past the IP limit this route threw, and the grantee's screen
+   * showed {"error":{"code":"RATE_LIMITED",...}} as raw text.
+   */
+  it('answers a rate-limited sign-in with a page that says the link still works', async () => {
+    let last: Response | null = null;
+    for (let i = 0; i < 40; i++) {
+      last = await submit(`not-a-real-token-${i}`);
+      if (last.status === 429) break;
+    }
+    expect(last?.status).toBe(429);
+    expect(last?.headers.get('content-type')).toContain('text/html');
+    expect(last?.headers.get('retry-after')).toMatch(/^\d+$/);
+    const html = await last!.text();
+    expect(html).not.toContain('{"error"');
+    expect(html).toContain('<h1>Please wait a few minutes</h1>');
+    expect(html).toContain('It has not been used up.');
+  });
+
+  it('answers an internal failure with a page, and logs it where the digest will see it', async () => {
+    const { token } = await signIn();
+    const real = env();
+    const failing = {
+      ...real,
+      DB: new Proxy(real.DB, {
+        get(target, prop) {
+          if (prop === 'prepare') {
+            return (sql: string) => {
+              if (sql.includes('UPDATE login_tokens')) throw new Error('D1 is having a bad day');
+              return target.prepare(sql);
+            };
+          }
+          const v = Reflect.get(target, prop);
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
+      }),
+    } as Env;
+    const res = await call('/api/auth/verify', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'sec-fetch-site': 'same-origin',
+      },
+      body: new URLSearchParams({ token }).toString(),
+    }, failing);
+    expect(res.status).toBe(500);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    const html = await res.text();
+    expect(html).not.toContain('{"error"');
+    expect(html).not.toContain('bad day');
+    expect(html).toContain('<h1>You are not signed in yet</h1>');
+    const row = await db
+      .prepare(`SELECT severity FROM error_log WHERE code = 'SIGN_IN_FAILED' ORDER BY created_at DESC LIMIT 1`)
+      .first<{ severity: string }>();
+    expect(row?.severity).toBe('error');
   });
 });
 

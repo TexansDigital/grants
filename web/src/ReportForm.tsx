@@ -172,6 +172,19 @@ export function ReportForm({ data, onBack }: Props): ReactElement {
         </p>
       </div>
 
+      {/*
+        WHERE A PHONE USER CAN SEE IT. The only save indicator was beside Send,
+        2,577px down a 2,670px page at 375 wide, so a grantee typing never saw
+        "Saved" and had no reason to trust that closing the tab was safe.
+        Sticky, small, and sighted-only: the announcing copy stays at the
+        bottom so a screen reader hears each save once.
+      */}
+      {report.canFile && form && (
+        <div className="save-state-top">
+          <ServerSaveState state={draftState} visualOnly />
+        </div>
+      )}
+
       {report.feedback && (
         <div className="banner" role="note">
           <strong>What we asked you to change:</strong> {report.feedback}

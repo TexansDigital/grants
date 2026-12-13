@@ -590,6 +590,37 @@ export async function requestReportRevisions(
         feedback_characters: note.length,
       },
     }, { guard: { sql: guard, binds: [reportPeriodId] } }),
+    /*
+     * REOPEN WHAT THEY FILED, not an empty form.
+     *
+     * Until 2026-12 this only flipped the status. The grantee's draft had been
+     * marked submitted, so the form came back BLANK: asked to "break out the
+     * spend by site", they found every answer gone and had to retype the lot
+     * and upload every photo and video again. A fresh open draft, copied from
+     * the draft row that recorded exactly what was filed (see submitReport),
+     * means they change the one thing they were asked to and send it back.
+     *
+     * Guarded so it never collides with an open draft that already exists,
+     * which the one-open-draft index would refuse and abort the whole batch.
+     */
+    db
+      .prepare(
+        `INSERT INTO report_drafts
+           (id, report_period_id, organization_id, form_definition_id, answers_json,
+            updated_at, updated_by_user_id, created_at)
+         SELECT ?, d.report_period_id, d.organization_id, d.form_definition_id, d.answers_json,
+                -- Authored by whoever wrote the answers: the grantee. The
+                -- admin sent it back; they did not write a word of it.
+                ?, d.updated_by_user_id, ?
+           FROM report_drafts d
+          WHERE d.report_submission_id = ?
+            AND d.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM report_drafts o
+                             WHERE o.report_period_id = d.report_period_id
+                               AND o.submitted_at IS NULL AND o.deleted_at IS NULL)
+          LIMIT 1`,
+      )
+      .bind(newId(), now, now, submission.id),
     db
       .prepare(
         `UPDATE report_periods SET status = 'revisions_requested', updated_at = ?

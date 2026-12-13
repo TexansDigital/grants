@@ -35,9 +35,17 @@ import { checkRateLimit, SIGN_IN_EMAIL_LIMIT, SIGN_IN_IP_LIMIT } from './rateLim
 import { verifyTurnstile } from './turnstile';
 import { isSameOriginRequest } from './httpHeaders';
 
-/** What every request-a-link call is told, whatever actually happened. */
+/**
+ * What every request-a-link call is told, whatever actually happened.
+ *
+ * "IS ON FILE", NOT "HAS AN APPLICATION". It said the latter until 2026-12,
+ * and every one of the thirteen 2025 grantees signing in to report has no
+ * application in this system -- they were imported. The sentence was false
+ * for the very people about to read it. Still identical for a known and an
+ * unknown address, which is the point of it.
+ */
 const NEUTRAL_ACK =
-  'If that address has an application with us, a sign-in link is on its way. It expires in 15 minutes.';
+  'If that address is on file with us, a sign-in link is on its way. It expires in 15 minutes.';
 
 export interface RequestLinkBody {
   email?: unknown;
@@ -99,36 +107,58 @@ export async function requestSignInLink(
       const issued = await issueLoginToken(env.DB, ctx, { userId: user.id, email: user.email });
       const base = (env.APPLICANT_BASE_URL ?? '').replace(/\/+$/, '');
 
-      await sendEmail(
-        env,
-        ctx,
-        {
-          template: SIGN_IN_LINK,
-          to: user.email,
-          // Keyed on the TOKEN, not the user: every request is a distinct
-          // message, so asking for a second link actually sends one rather
-          // than de-duplicating against the first.
-          idempotencyKey: `sign_in_link:${issued.tokenId}`,
-          vars: {
-            url: `${base}/auth/verify?token=${encodeURIComponent(issued.token)}`,
-            expiresInMinutes: Math.round(TOKEN_TTL_MS / 60000),
-            /*
-             * What they are signing in to, in their words.
-             *
-             * It said "Inspire Change application" to everybody, including a
-             * grantee whose only business here is reporting on a grant they
-             * already hold -- and including an applicant to any other program
-             * this platform runs, which is the whole point of the platform.
-             */
-            destination:
-              user.role === 'grantee' ? 'grant reporting' : 'grant application',
-            requestedAtDisplay: formatInZone(nowIso(), env.DISPLAY_TIMEZONE),
-            requestAnotherUrl: `${base}/sign-in`,
+      /*
+       * CAUGHT, so the reply cannot depend on whether the address exists.
+       *
+       * Uncaught, a throw inside the send -- an empty APPLICANT_BASE_URL makes
+       * safeUrl throw, and staging has exactly that -- turned a KNOWN address
+       * into a 500 while an unknown one still got the neutral 200. That is
+       * the account-discovery leak this whole endpoint is shaped to prevent,
+       * reopened by a configuration mistake. Found by a debugging review in
+       * 2026-12 with a scratch test; pinned in test/authRoutes.test.ts.
+       *
+       * Logged at `error`, so the nightly alert reaches an admin: a sign-in
+       * link that silently fails to send locks a grantee out.
+       */
+      try {
+        await sendEmail(
+          env,
+          ctx,
+          {
+            template: SIGN_IN_LINK,
+            to: user.email,
+            // Keyed on the TOKEN, not the user: every request is a distinct
+            // message, so asking for a second link actually sends one rather
+            // than de-duplicating against the first.
+            idempotencyKey: `sign_in_link:${issued.tokenId}`,
+            vars: {
+              url: `${base}/auth/verify?token=${encodeURIComponent(issued.token)}`,
+              expiresInMinutes: Math.round(TOKEN_TTL_MS / 60000),
+              /*
+               * What they are signing in to, in their words.
+               *
+               * It said "Inspire Change application" to everybody, including a
+               * grantee whose only business here is reporting on a grant they
+               * already hold -- and including an applicant to any other program
+               * this platform runs, which is the whole point of the platform.
+               */
+              destination:
+                user.role === 'grantee' ? 'grant reporting' : 'grant application',
+              requestedAtDisplay: formatInZone(nowIso(), env.DISPLAY_TIMEZONE),
+              requestAnotherUrl: `${base}/sign-in`,
+            },
+            context: { user_id: user.id, token_id: issued.tokenId },
           },
+          transportFor(env),
+        );
+      } catch (err) {
+        await logError(env, ctx, {
+          severity: 'error',
+          code: 'SIGN_IN_LINK_NOT_SENT',
+          message: err instanceof Error ? err.message : String(err),
           context: { user_id: user.id, token_id: issued.tokenId },
-        },
-        transportFor(env),
-      );
+        });
+      }
 
       await writeAudit(env.DB, ctx, {
         action: 'auth.magic_link_requested',
@@ -225,30 +255,58 @@ export async function completeSignIn(
 
   // A redemption attempt is cheap for us and expensive to brute force, but it
   // is still an unauthenticated endpoint that writes.
+  /*
+   * EVERY ANSWER FROM THIS ROUTE IS A PAGE. It is reached by a plain HTML form
+   * in a phone's mail-app browser, so a thrown AppError -- the JSON every
+   * /api/ route answers with -- reached a grantee as raw
+   * {"error":{"code":"RATE_LIMITED",...}} text, found on 2026-12-13. The rate
+   * limit is checked before the token is read, so the link is still good.
+   */
   const byIp = await checkRateLimit(env, SIGN_IN_IP_LIMIT, ctx.ip ?? 'unknown');
-  if (!byIp.allowed) throw tooMany(byIp.retryAfterSeconds);
+  if (!byIp.allowed) {
+    await logError(env, ctx, {
+      code: 'RATE_LIMITED',
+      severity: 'warn',
+      message: 'sign-in rate limit (verify)',
+      context: { retryAfterSeconds: byIp.retryAfterSeconds },
+    });
+    return signInFailure('rate_limited', 429, {
+      'retry-after': String(byIp.retryAfterSeconds),
+    });
+  }
 
-  const outcome = await consumeLoginToken(env.DB, ctx, token);
-  if (!outcome.ok) return signInFailure(outcome.reason);
+  try {
+    const outcome = await consumeLoginToken(env.DB, ctx, token);
+    if (!outcome.ok) return signInFailure(outcome.reason);
 
-  const session = await createSession(env, outcome.userId);
+    const session = await createSession(env, outcome.userId);
 
-  await writeAudit(env.DB, ctx, {
-    action: 'auth.logged_in',
-    entityType: 'user',
-    entityId: outcome.userId,
-    after: { method: 'magic_link', token_id: outcome.tokenId },
-  });
+    await writeAudit(env.DB, ctx, {
+      action: 'auth.logged_in',
+      entityType: 'user',
+      entityId: outcome.userId,
+      after: { method: 'magic_link', token_id: outcome.tokenId },
+    });
 
-  // 303 so the browser follows with a GET and the token leaves the address bar.
-  return new Response(null, {
-    status: 303,
-    headers: {
-      location: await signedInDestination(env.DB, outcome.userId),
-      'set-cookie': sessionCookie(session.sessionToken, Math.floor(SESSION_TTL_MS / 1000)),
-      'cache-control': 'no-store',
-    },
-  });
+    // 303 so the browser follows with a GET and the token leaves the address bar.
+    return new Response(null, {
+      status: 303,
+      headers: {
+        location: await signedInDestination(env.DB, outcome.userId),
+        'set-cookie': sessionCookie(session.sessionToken, Math.floor(SESSION_TTL_MS / 1000)),
+        'cache-control': 'no-store',
+      },
+    });
+  } catch (err) {
+    // At error severity, so the nightly alert digest reports it: a grantee
+    // who cannot sign in cannot file, and will not always tell anybody.
+    await logError(env, ctx, {
+      code: 'SIGN_IN_FAILED',
+      severity: 'error',
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return signInFailure('unavailable', 500);
+  }
 }
 
 export async function signOutRoute(
@@ -277,9 +335,19 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function signInFailure(reason: string): Response {
+function signInFailure(
+  reason: string,
+  status = 200,
+  extraHeaders: Record<string, string> = {},
+): Response {
   const message =
-    reason === 'already_used'
+    reason === 'rate_limited'
+      ? 'There have been too many sign-in attempts from this connection. Wait a few ' +
+        'minutes, then open the link in your email again. It has not been used up.'
+      : reason === 'unavailable'
+        ? 'Something went wrong on our side and you are not signed in yet. Please ' +
+          'request a new sign-in link. We have been notified.'
+        : reason === 'already_used'
       ? 'That sign-in link has already been used. Links work once, so please request a new one.'
       : reason === 'superseded'
         ? 'A newer sign-in link was sent to you. Please use the most recent email, or request another.'
@@ -289,9 +357,20 @@ function signInFailure(reason: string): Response {
             // mechanism helps whoever built that page more than it helps them.
             'Please open the sign-in link directly from the email we sent you.'
           : 'That sign-in link has expired. Links last 15 minutes, so please request a new one.';
-  return new Response(failurePage(message), {
-    status: 200,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+  // The link is still good after a rate limit; the heading must not say otherwise.
+  const heading =
+    reason === 'rate_limited'
+      ? 'Please wait a few minutes'
+      : reason === 'unavailable'
+        ? 'You are not signed in yet'
+        : undefined;
+  return new Response(failurePage(message, heading), {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      ...extraHeaders,
+    },
   });
 }
 
@@ -323,6 +402,9 @@ const PAGE_CSS = `
   button:hover { background:#005f93; }
   button:focus-visible { outline:3px solid #021018; outline-offset:2px; }
   a { color:#0075b5; }
+  /* A link that is the only way forward gets a phone-sized target: it was
+     198x20 px, under half the 44px minimum. */
+  .next a { display:inline-block; padding:12px 0; font-weight:600; }
   .brand { background:#021018; color:#fff; padding:18px 28px; border-radius:8px 8px 0 0;
            font-weight:700; font-size:15px; }
   .card { border-radius:0 0 8px 8px; border-top:0; }
@@ -347,7 +429,7 @@ function shell(title: string, inner: string): string {
 function verifyPage(token: string): string {
   return shell(
     'Sign in',
-    `<h1>Sign in to your application</h1>
+    `<h1>Finish signing in</h1>
      <p>Select the button below to finish signing in.</p>
      <form method="POST" action="/api/auth/verify">
        <input type="hidden" name="token" value="${escape(token)}">
@@ -360,13 +442,13 @@ function verifyPage(token: string): string {
   );
 }
 
-function failurePage(message: string): string {
+function failurePage(message: string, heading = 'This link cannot be used'): string {
   return shell(
     'Sign-in link',
-    `<h1>This link cannot be used</h1>
+    `<h1>${escape(heading)}</h1>
      <p>${escape(message)}</p>
-     <p><a href="/sign-in">Request a new sign-in link</a></p>
-     <p class="muted">Your application is safe. Signing in again picks up exactly where you left off.</p>`,
+     <p class="next"><a href="/sign-in">Request a new sign-in link</a></p>
+     <p class="muted">Your work is saved. Signing in again picks up exactly where you left off.</p>`,
   );
 }
 

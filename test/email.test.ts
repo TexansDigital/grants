@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { db, ctxFor, adminSession } from './helpers';
 import {
   sendEmail,
+  sendEmailQuietly,
   resendTransport,
   transportFor,
   type EmailTransport,
@@ -769,6 +770,18 @@ describe('templates', () => {
   };
 
   const FIXTURES: Record<string, unknown> = {
+    system_alert: {
+      lines: [
+        {
+          what: 'The nightly backup did not finish.',
+          code: 'BACKUP_FAILED', count: 1,
+          lastDisplay: 'November 10, 2026, 1:04 AM',
+          detail: 'put: We encountered an internal error. Please try again. (10001)',
+        },
+      ],
+      backupWarning: 'No successful backup since November 9, 2026.',
+      reviewUrl: 'https://staff.example.org/data-health',
+    },
     sign_in_link: SIGN_IN_VARS,
     grantee_claim_received: { organizationName: 'Invented Bayou Alliance' },
     grantee_claim_approved: {
@@ -1191,5 +1204,39 @@ describe('the Resend transport itself', () => {
   it('reports an unreachable provider rather than throwing', async () => {
     const fake: typeof fetch = async () => { throw new TypeError('network error'); };
     expect(await resendTransport('k', fake).send(msg)).toMatchObject({ ok: false, code: 'PROVIDER_UNREACHABLE' });
+  });
+});
+
+describe('sending from a public endpoint', () => {
+  /*
+   * Public routes answer the same for a known and an unknown address, and that
+   * only holds if the email cannot throw into the response. sendEmailQuietly
+   * is the one place that guarantee lives; four public sends go through it.
+   */
+  it('swallows a failure into the error log instead of the response', async () => {
+    const exploding: EmailTemplate<Record<string, never>> = {
+      key: 'test_exploding',
+      render() {
+        throw new Error('safeUrl refused an empty base URL');
+      },
+    };
+    const { transport, sent } = recorder();
+
+    await expect(
+      sendEmailQuietly('TEST_QUIET_SEND', mailEnv(), ctx(), {
+        template: exploding,
+        to: 'someone@example.org',
+        idempotencyKey: `quiet-${crypto.randomUUID()}`,
+        vars: {},
+      }, transport),
+    ).resolves.toBeUndefined();
+
+    expect(sent).toHaveLength(0);
+    const row = await db
+      .prepare(`SELECT severity, message FROM error_log WHERE code = 'TEST_QUIET_SEND'`)
+      .first<{ severity: string; message: string }>();
+    // `error`, because that is the level the nightly alert reports.
+    expect(row?.severity).toBe('error');
+    expect(row?.message).toContain('safeUrl refused');
   });
 });

@@ -221,6 +221,40 @@ export interface SendEmailOptions<V> {
  * inspects `status`. Programmer errors -- an unreleased decline, a malformed
  * address -- do throw, because those are bugs rather than conditions.
  */
+/**
+ * Send, and never let a failure reach the caller's response.
+ *
+ * FOR PUBLIC ENDPOINTS whose reply must not depend on who exists. Several
+ * unauthenticated routes answer identically for a known and an unknown address
+ * and email the real outcome instead -- which only holds if the email cannot
+ * throw. It could: an empty APPLICANT_BASE_URL makes the link builder throw,
+ * staging empties it on purpose so it can never mail anyone, and so a known
+ * address got a 500 where an unknown one got a 200. Account discovery by
+ * status code. Found 2026-12; see test/authRoutes.test.ts.
+ *
+ * The failure is logged at `error` under `code`, which is what the nightly
+ * alert digest mails to admins: a sign-in link that silently does not send is
+ * a grantee locked out, and somebody has to find out.
+ */
+export async function sendEmailQuietly<V>(
+  code: string,
+  env: Env,
+  ctx: RequestContext,
+  opts: SendEmailOptions<V>,
+  transport: EmailTransport | null,
+): Promise<void> {
+  try {
+    await sendEmail(env, ctx, opts, transport);
+  } catch (err) {
+    await logError(env, ctx, {
+      severity: 'error',
+      code,
+      message: err instanceof Error ? err.message : String(err),
+      context: { template: opts.template.key },
+    });
+  }
+}
+
 export async function sendEmail<V>(
   env: Env,
   ctx: RequestContext,

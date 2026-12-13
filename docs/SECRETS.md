@@ -21,8 +21,23 @@ reaches `error_log`, but redaction is a backstop, not a licence.
 | `TURNSTILE_SECRET_KEY` | Verifying Turnstile tokens on public endpoints | 2 |
 | `ELOQUA_CLIENT_ID` / `ELOQUA_CLIENT_SECRET` | Marketing opt-in sync and bulk reminders | 7 |
 | `IRS_BMF_API_KEY` | EIN verification source, if the chosen source needs one | 2 |
+| `HEARTBEAT_URL` | Optional. A dead-man's-switch URL pinged (GET) after a fully successful nightly run | ops |
 
 `RESEND_API_KEY` is now live code. The rest do not exist yet.
+
+
+### `HEARTBEAT_URL` — optional, recommended
+
+A URL, not a password, but kept as a secret because anyone holding it can
+silence the check by pinging it. Create a check at a dead-man's-switch service
+(Healthchecks.io's free tier is enough), set its period to 1 day and grace to
+a few hours, then:
+
+    npx wrangler secret put HEARTBEAT_URL --env production
+
+Unset, nothing is pinged and nothing breaks. The alert digest still runs
+without it; the heartbeat covers the one case the digest cannot, a Worker that
+did not run at all.
 
 ## Where each value comes from
 

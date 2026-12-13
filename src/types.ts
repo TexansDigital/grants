@@ -123,6 +123,13 @@ export interface Env {
    * unattended send, not the ability to send.
    */
   REMINDERS_AUTOMATIC?: string;
+  /**
+   * An outside monitor's ping URL, hit once at the end of a nightly run in
+   * which every job succeeded. Optional. A capability URL -- anyone holding it
+   * can fake a healthy night -- so it is set as a SECRET, not a var:
+   *   npx wrangler secret put HEARTBEAT_URL --env production
+   */
+  HEARTBEAT_URL?: string;
   EMAIL_FROM?: string;
   EMAIL_REPLY_TO?: string;
   /**

@@ -28,7 +28,7 @@ import { normalizeEin } from './ein';
 import { verifyTurnstile } from './turnstile';
 import { checkRateLimit, SIGN_IN_EMAIL_LIMIT, SIGN_IN_IP_LIMIT } from './rateLimit';
 import { generateReportPeriods } from './reportPeriods';
-import { sendEmail, transportFor, type EmailTransport } from './email';
+import { sendEmail, sendEmailQuietly, transportFor, type EmailTransport } from './email';
 import { formatCents } from './money';
 import { GRANTEE_CLAIM_RECEIVED, GRANTEE_CLAIM_APPROVED } from './emailTemplates';
 
@@ -227,7 +227,8 @@ export async function submitClaim(
     }),
   ]);
 
-  await sendEmail(
+  await sendEmailQuietly(
+    'CLAIM_RECEIPT_NOT_SENT',
     env,
     ctx,
     {

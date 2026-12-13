@@ -302,7 +302,7 @@ export function DecisionPanel({
                       id="award-amount"
                       type="text"
                       inputMode="decimal"
-                      placeholder="25,000"
+                      placeholder="e.g. 25,000"
                       value={amount}
                       aria-invalid={amountError ? true : undefined}
                       aria-describedby={amountError ? 'award-amount-error' : 'award-amount-reads'}

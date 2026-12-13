@@ -63,6 +63,28 @@ const subLabels = new Set(
   ),
 );
 
+/*
+ * WHERE A WRONG MENU NAME CAN BE READ: the documents, and -- since 2026-12 --
+ * the screens. The import panel told staff "Configuration -> Ask past grantees"
+ * and "Reporting -> Create missing report obligations" two months after both
+ * were renamed, because this check only read docs/. Screen text reaches more
+ * people than any document does.
+ */
+const SOURCES = [
+  ...readdirSync(join(root, 'docs'))
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => ({ file: `docs/${f}`, text: readFileSync(join(root, 'docs', f), 'utf8') })),
+  ...readdirSync(join(root, 'web/src'))
+    .filter((f) => f.endsWith('.tsx'))
+    .map((f) => ({
+      file: `web/src/${f}`,
+      // Comments discuss old names on purpose; only rendered text counts.
+      text: readFileSync(join(root, 'web/src', f), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+        .replace(/\/\/.*$/gm, ''),
+    })),
+];
+
 const problems = [];
 
 /* The map must stay honest: every replacement has to still be on the screen. */
@@ -75,8 +97,7 @@ for (const [old, { now }] of Object.entries(RETIRED)) {
   }
 }
 
-for (const file of readdirSync(join(root, 'docs')).filter((f) => f.endsWith('.md'))) {
-  const text = readFileSync(join(root, 'docs', file), 'utf8');
+for (const { file, text } of SOURCES) {
   text.split('\n').forEach((line, i) => {
     // A line recording the rename has to be able to say the old name.
     if (/renamed|was called|used to be|no longer/i.test(line)) return;
@@ -94,7 +115,7 @@ for (const file of readdirSync(join(root, 'docs')).filter((f) => f.endsWith('.md
       }
       if (!isOurs) continue;
       problems.push(
-        `docs/${file}:${i + 1} sends the reader to "${old}", renamed to "${now}" on 2026-10-07.\n` +
+        `${file}:${i + 1} sends the reader to "${old}", renamed to "${now}" on 2026-10-07.\n` +
           `    It is now ${where}.\n` +
           '    Write the URL as well as the label -- a label can be renamed again,\n' +
           '    and a URL in a document is what survives it.',
@@ -118,15 +139,14 @@ const SUBNAV = new RegExp(
   'g',
 );
 
-for (const file of readdirSync(join(root, 'docs')).filter((f) => f.endsWith('.md'))) {
-  const text = readFileSync(join(root, 'docs', file), 'utf8');
+for (const { file, text } of SOURCES) {
   text.split('\n').forEach((line, i) => {
     if (/renamed|was called|used to be|no longer/i.test(line)) return;
     for (const m of line.matchAll(SUBNAV)) {
       const [, section, target] = m;
       if (subLabels.has(target) || labels.has(target)) continue;
       problems.push(
-        `docs/${file}:${i + 1} says "${section} → ${target}", and no such view exists.\n` +
+        `${file}:${i + 1} says "${section} → ${target}", and no such view exists.\n` +
           `    Under ${section} the screen offers: ${[...subLabels].join(', ')}.\n` +
           '    The ROUTE and the LABEL are not the same word -- /reporting is called\n' +
           '    Reports. Write both: the label the reader clicks, and the URL.',
@@ -141,6 +161,6 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check:nav — ok, ${Object.keys(RETIRED).length} retired label(s) absent from docs/, ` +
+  `check:nav — ok, ${Object.keys(RETIRED).length} retired label(s) absent from docs/ and screens, ` +
     `${labels.size} nav label(s) and ${subLabels.size} sub-view(s) all resolve.`,
 );

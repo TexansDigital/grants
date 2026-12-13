@@ -371,7 +371,12 @@ function renderControl(
               type="text"
               inputMode="decimal"
               autoComplete="off"
-              placeholder="25,000"
+              /*
+               * NO PLACEHOLDER. It said "25,000" -- which, on a $25,000 grant,
+               * a grantee on a phone reads as an answer already filled in, skips,
+               * and is then refused on the one required number. The "$" in
+               * front and the "Reads as $..." echo already say what to type.
+               */
               value={text}
               onChange={(e) => onChange(e.target.value)}
             />

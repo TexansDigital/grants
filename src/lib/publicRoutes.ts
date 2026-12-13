@@ -161,6 +161,12 @@ export async function listOpenCycles(env: Env, now: string): Promise<Response> {
      * shows a challenge nobody can pass.
      */
     turnstileSiteKey: (env.TURNSTILE_SITE_KEY ?? '').trim() || null,
+    /*
+     * Where a stuck person can write. Public by nature -- it is the reply-to
+     * on every letter -- and read from configuration rather than written into
+     * the page, so one setting governs both the letters and the screens.
+     */
+    supportEmail: (env.EMAIL_REPLY_TO ?? '').trim() || null,
   });
 }
 

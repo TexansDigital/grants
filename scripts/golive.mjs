@@ -508,4 +508,10 @@ if (blocked.length > 0) {
 }
 console.log('The four OPEN items above are not automatable and are not optional.');
 console.log('docs/BLOCKED-ON-YOU.md carries what a person still has to fetch or decide.\n');
-process.exit(blocked.length > 0 ? 1 : 0);
+/*
+ * 2 when anything could not be checked. It was 0: an unreachable database
+ * turned every database check into `unknown`, the script printed a polite
+ * yellow line, and anything reading the exit code saw a clean go-live. A
+ * check that did not run is not a check that passed.
+ */
+process.exit(blocked.length > 0 ? 1 : unknown.length > 0 ? 2 : 0);

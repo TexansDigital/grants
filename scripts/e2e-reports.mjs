@@ -40,13 +40,14 @@
  */
 
 import { chromium } from 'playwright';
+import { findChromium } from './lib/browser.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 const BROWSER =
-  process.env.PLAYWRIGHT_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  findChromium();
 
 let failures = 0;
 const check = (label, actual, expected) => {
@@ -248,7 +249,30 @@ async function stubApi(page, body = rows) {
  * served a DIFFERENT one, which is how the "it sends the count it showed"
  * check gets to be meaningful rather than tautological.
  */
+/*
+ * THE STUB MUST HAVE THE REAL SHAPE. The plan grew a `note` and a
+ * per-organization `letters` list (the exact text that would be sent) and this stub did not,
+ * so the panel threw on `o.letters.length`. Nobody saw it, because the locator
+ * these checks used matched nothing and they never reached the panel. Every
+ * organization in a stubbed plan gets letters here unless it brings its own.
+ */
+function withLetters(plan) {
+  const fill = (o) => ({
+    ...o,
+    letters: o.letters ?? o.recipients.map((to) => ({
+      to, subject: 'A grant report is due', text: `Hello ${o.organizationName}.`,
+    })),
+  });
+  // `note` too: the real plan always carries it ('' for none), and the panel
+  // disables Send while the note on screen differs from the one previewed.
+  return {
+    note: '', ...plan,
+    wouldMail: plan.wouldMail.map(fill), withNoContact: plan.withNoContact.map(fill),
+  };
+}
+
 function stubReminders(page, plans, sent) {
+  plans = plans.map(withLetters);
   return page.route('**/api/report-reminders/**', async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === '/api/report-reminders/plan') {
@@ -496,7 +520,7 @@ async function main() {
       // ---- housekeeping is last -------------------------------------------
       const order = await page.evaluate(() => {
         const btn = [...document.querySelectorAll('button')].find((b) =>
-          b.textContent.includes('Create missing report obligations'),
+          b.textContent.includes('Generate obligations from award terms'),
         );
         const table = document.querySelector('table');
         return btn && table
@@ -862,7 +886,7 @@ async function main() {
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
 
-      const panel = page.locator('.panel-decide', { hasText: 'tonight' });
+      const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
       check('the panel is there for an admin', await panel.count(), 1);
       check(
         'and nothing has been asked of the server yet',
@@ -870,7 +894,7 @@ async function main() {
         0,
       );
 
-      await panel.getByRole('button', { name: /Show what tonight/ }).click();
+      await panel.getByRole('button', { name: /^Preview (the letters|again)$/ }).click();
       await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
 
       check(
@@ -880,7 +904,7 @@ async function main() {
       );
       check(
         'and says how many letters, and that nothing has gone yet',
-        (await panel.locator('.meta').first().innerText()).replace(/\s+/g, ' ').trim(),
+        (await panel.locator('[role=status] > .meta').first().innerText()).replace(/\s+/g, ' ').trim(),
         '1 letter to 1 organization. Nothing has been sent.',
       );
       check(
@@ -927,8 +951,8 @@ async function main() {
       await stubReminders(page, [PLAN_ONE], sent);
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
-      const panel = page.locator('.panel-decide', { hasText: 'tonight' });
-      await panel.getByRole('button', { name: /Show what tonight/ }).click();
+      const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
+      await panel.getByRole('button', { name: /^Preview (the letters|again)$/ }).click();
       await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
 
       page.once('dialog', (d) => void d.dismiss());
@@ -950,8 +974,8 @@ async function main() {
       );
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
-      const panel = page.locator('.panel-decide', { hasText: 'tonight' });
-      await panel.getByRole('button', { name: /Show what tonight/ }).click();
+      const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
+      await panel.getByRole('button', { name: /^Preview (the letters|again)$/ }).click();
       await panel.locator('[role="status"]').waitFor({ timeout: 10_000 });
 
       check(
@@ -985,8 +1009,8 @@ async function main() {
       await stubReminders(page, [PLAN_ONE], []);
       await page.goto(`${origin}/reporting`);
       await page.locator('table').waitFor({ timeout: 10_000 });
-      const panel = page.locator('.panel-decide', { hasText: 'tonight' });
-      await panel.getByRole('button', { name: /Show what tonight/ }).click();
+      const panel = page.locator('.panel-decide', { has: page.locator('#reminder-note') });
+      await panel.getByRole('button', { name: /^Preview (the letters|again)$/ }).click();
       await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
       /*
        * An email address is a long token with no break points, which is the
@@ -1016,7 +1040,7 @@ async function main() {
       await page.locator('table').waitFor({ timeout: 10_000 });
       check(
         'a reviewer is not offered a way to mail every grantee',
-        await page.locator('.panel-decide', { hasText: 'tonight' }).count(),
+        await page.locator('.panel-decide', { has: page.locator('#reminder-note') }).count(),
         0,
       );
       await page.close();

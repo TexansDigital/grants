@@ -32,13 +32,14 @@
  */
 
 import { chromium } from 'playwright';
+import { findChromium } from './lib/browser.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 const BROWSER =
-  process.env.PLAYWRIGHT_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  findChromium();
 
 let failures = 0;
 const check = (label, actual, expected) => {

@@ -12,6 +12,7 @@ import type { ReactElement } from 'react';
 import { ApiError, api } from './api';
 import type { CycleRow, FormSummary, ProgramRow, RequestUpdatesResult } from './api';
 import { formatCents } from '../../src/lib/money';
+import { formatDay } from './reportWording';
 import { AwardsImport } from './AwardsImport';
 import { NewProgram, NewCycle, CycleStatusButton } from './Configure';
 
@@ -383,7 +384,7 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
             <strong>
               {plan.willAsk.length === 0
                 ? 'No grants would be asked.'
-                : `${plan.willAsk.length} grant${plan.willAsk.length === 1 ? '' : 's'} would be asked, due ${plan.dueDate}.`}
+                : `${plan.willAsk.length} grant${plan.willAsk.length === 1 ? '' : 's'} would be asked, due ${formatDay(plan.dueDate)}.`}
             </strong>
           </p>
           {plan.willAsk.length > 0 && (
@@ -413,7 +414,7 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
               className="btn small"
               onClick={() => {
                 const ok = window.confirm(
-                  `Ask ${plan.willAsk.length} organization(s) for an update, due ${plan.dueDate}? ` +
+                  `Ask ${plan.willAsk.length} organization(s) for an update, due ${formatDay(plan.dueDate)}? ` +
                     'They will be able to file as soon as this is done.',
                 );
                 if (ok) void run(false);
@@ -425,11 +426,30 @@ function RequestUpdatesPanel({ programId }: { programId: string }): ReactElement
         </div>
       )}
 
+      {/*
+        WHAT TO DO NEXT, and it used to be wrong in the way that does damage.
+        This said "tell those organizations to go to the past-grantee page and
+        we will connect them" -- but the organizations this asks have ALREADY
+        got grantee logins, created by the awards import. A coordinator
+        following the screen would have sent thirteen nonprofits to /tell-us,
+        producing thirteen duplicate claims and thirteen confused grantees.
+        Found by a usability review walking the real screen in 2026-12.
+
+        The honest next step is the reminders panel, where the letters are
+        previewed and sent on purpose. Nothing has been emailed by this.
+      */}
       {done && (
-        <p className="meta strong" role="status">
-          {done.created} update request{done.created === 1 ? '' : 's'} created, due {done.dueDate}.
-          Tell those organizations to go to the past-grantee page and we will connect them.
-        </p>
+        <div className="meta strong" role="status">
+          <p>
+            {done.created} update request{done.created === 1 ? '' : 's'} created, due{' '}
+            {formatDay(done.dueDate)}. <strong>Nothing has been emailed yet.</strong>
+          </p>
+          <p>
+            Next: <a href="/reporting">Grants &rarr; Reports</a>, then{' '}
+            <em>Preview the letters</em> to read exactly what each organization will
+            receive before you send it.
+          </p>
+        </div>
       )}
     </section>
   );

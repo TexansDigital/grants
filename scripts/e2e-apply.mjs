@@ -20,13 +20,14 @@
  */
 
 import { chromium } from 'playwright';
+import { findChromium } from './lib/browser.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 const APP = process.env.STEWARD_WORKER ?? 'http://127.0.0.1:8787';
 const BROWSER =
-  process.env.PLAYWRIGHT_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  findChromium();
 
 let failures = 0;
 const check = (label, actual, expected) => {
@@ -84,6 +85,11 @@ const page = await context.newPage();
 const consoleErrors = [];
 page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
 page.on('pageerror', (e) => consoleErrors.push(String(e)));
+// Chromium's console line for a failed load names no URL ("Failed to load
+// resource: net::ERR_..."), so record the request itself, or the failure
+// cannot be told apart from a bug in this app.
+page.on('requestfailed', (r) =>
+  consoleErrors.push(`request failed: ${r.url().split('?')[0]} (${r.failure()?.errorText ?? 'unknown'})`));
 const notFound = [];
 page.on('response', (r) => { if (r.status() === 404) notFound.push(r.url()); });
 

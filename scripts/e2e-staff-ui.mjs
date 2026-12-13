@@ -29,13 +29,14 @@
  */
 
 import { chromium } from 'playwright';
+import { findChromium } from './lib/browser.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 const BROWSER =
-  process.env.PLAYWRIGHT_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  findChromium();
 
 let failures = 0;
 const check = (label, actual, expected) => {
@@ -1025,7 +1026,7 @@ async function main() {
     );
     truthy(
       'and points at the step without which nobody is ever asked to report',
-      (await importPanel.locator('[role=status]').innerText()).includes('Create missing report obligations'),
+      (await importPanel.locator('[role=status]').innerText()).includes('Generate obligations from award terms'),
     );
 
     // ---- creating the report obligations ----------------------------------
@@ -1036,7 +1037,7 @@ async function main() {
     // about.
     await goTo(page, 'Grants');
     await goTo(page, 'Reports');
-    const generate = page.getByRole('button', { name: 'Create missing report obligations' });
+    const generate = page.getByRole('button', { name: /^Generate obligations from award terms/ });
     await generate.waitFor();
 
     page.once('dialog', (d) => d.dismiss());
@@ -1177,7 +1178,8 @@ async function main() {
       /Invented Harbor Trust .* cancelled/i.test(planText));
     truthy('it warns that no report form is published',
       /nothing to fill in until one is/i.test(planText));
-    truthy('the due date is the one typed', planText.includes('2027-11-14'));
+    // Written as a reader says it (2026-12): "November 14, 2027", not ISO.
+    truthy('the due date is the one typed', planText.includes('November 14, 2027'));
 
     /*
      * CHANGING A FIELD MUST THROW THE PLAN AWAY.
@@ -1201,7 +1203,7 @@ async function main() {
     await ask.getByRole('button', { name: /what this would do/i }).click();
     await ask.locator('.request-updates-plan').waitFor();
     truthy('a fresh dry run quotes the NEW date',
-      (await ask.locator('.request-updates-plan').innerText()).includes('2027-11-21'));
+      (await ask.locator('.request-updates-plan').innerText()).includes('November 21, 2027'));
 
     // Put the original wording back, then re-plan, so the assertions below
     // still describe what an admin would be confirming.
@@ -1227,7 +1229,7 @@ async function main() {
         return { from: w.awardedFrom, to: w.awardedTo, due: w.dueDate, label: w.label }; })(),
       { from: '2025-01-01', to: '2025-12-31', due: '2027-11-14', label: '2025 grant update' });
     truthy('and it says what happened',
-      /2 update requests created, due 2027-11-14/i.test(
+      /2 update requests created, due November 14, 2027\. Nothing has been emailed yet/i.test(
         await ask.locator('[role="status"]').innerText()));
 
 
@@ -1332,7 +1334,7 @@ async function main() {
     await page2.getByRole('heading', { name: 'Grant reports' }).waitFor();
     check(
       'a reviewer cannot create obligations against somebody else\u2019s grant',
-      await page2.getByRole('button', { name: 'Create missing report obligations' }).count(),
+      await page2.getByRole('button', { name: /^Generate obligations from award terms/ }).count(),
       0,
     );
     await goTo(page2, 'Programs');

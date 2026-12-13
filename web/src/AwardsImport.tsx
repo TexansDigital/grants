@@ -153,7 +153,8 @@ function AwardsImportPanel(): ReactElement {
             WHICH NEXT STEP DEPENDS ON THE FILE, and naming only one of them
             misdirects most imports.
 
-            "Create missing report obligations" derives a schedule from an
+            "Generate obligations from award terms" (renamed 2026-12 from
+            "Create missing report obligations") derives a schedule from an
             award's TERM, so NEEDS_PERIODS_SQL requires term_start and term_end.
             A spreadsheet of historic grants rarely carries either -- none of
             the thirteen 2025 Inspire Change awards do -- and for those awards
@@ -164,11 +165,11 @@ function AwardsImportPanel(): ReactElement {
             update", which takes a due date instead of deriving one.
           */}
           <p className="meta">
-            Nobody is asked for anything yet. Where these grants carry a term,
-            Reporting → <strong>Create missing report obligations</strong> builds the schedule
-            from it. Where they do not — which is usual for historic grants — use
-            Configuration → <strong>Ask past grantees for an update</strong>, which takes a due
-            date rather than working one out.
+            Nobody is asked for anything yet. For historic grants — the usual
+            case — use <strong>Ask past grantees for an update</strong>, in the program's own section above,
+            which takes a due date. Only where these grants carry a term does Grants →
+            Reports → <strong>Generate obligations from award terms</strong> build a schedule from
+            it, and it writes immediately with no preview.
           </p>
         </div>
       )}

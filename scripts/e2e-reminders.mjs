@@ -131,8 +131,37 @@ async function fireCron() {
   return res.status;
 }
 
+const firedAt = new Date().toISOString();
 const first = await fireCron();
 check('the scheduled handler ran', first, 200);
+
+/*
+ * THE SWITCH. Since 2026-10-09 the cron mails grantees only when
+ * REMINDERS_AUTOMATIC is exactly "on", and it is absent everywhere by
+ * default -- production included. With it off the cron must mail NOBODY and
+ * say so in error_log. This harness used to assume it was on and failed on
+ * every database set up the documented way; it predates the switch.
+ *
+ * So the default is checked first, because it is what production does. The
+ * sending checks below run only when the local Worker has the switch on
+ * (REMINDERS_AUTOMATIC=on in .dev.vars, then restart `npm run dev:applicant`).
+ */
+const offLogged = sql(
+  `SELECT id FROM error_log WHERE code = 'REMINDERS_AUTOMATIC_OFF' AND created_at >= ${q(firedAt)}`,
+).length > 0;
+if (offLogged) {
+  check('with the switch off, the cron mails nobody',
+    sql(`SELECT id FROM email_messages WHERE to_email = ${q(owed.email)}`).length, 0);
+  check('and the period is not stamped as chased',
+    one(`SELECT reminder_count AS n FROM report_periods WHERE id = ${q(owed.periodId)}`, 'n'), 0);
+  console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} check(s) FAILED.`}`);
+  console.log(
+    'REMINDERS_AUTOMATIC is off on this Worker (the default, as in production),\n' +
+    'so the sending checks were NOT run. To run them: add REMINDERS_AUTOMATIC=on\n' +
+    'to .dev.vars, restart `npm run dev:applicant`, and run this again.',
+  );
+  process.exit(failures === 0 ? 0 : 1);
+}
 
 const sent = sql(
   `SELECT template_key AS k, status, subject FROM email_messages

@@ -62,6 +62,8 @@ export class AppError extends Error {
   readonly publicMessage: string;
   readonly context: Record<string, unknown>;
   readonly fieldErrors: FieldError[] | undefined;
+  /** Answered, but not written to error_log. See `unlogged` in the options. */
+  readonly unlogged: boolean;
 
   constructor(
     code: ErrorCode,
@@ -72,6 +74,14 @@ export class AppError extends Error {
       context?: Record<string, unknown>;
       fieldErrors?: FieldError[];
       cause?: unknown;
+      /*
+       * Answer the request, but do not log it. For one case only: a request
+       * for a path that is no part of this application, from something that
+       * is not a browser -- the scanners probing /.env and /.git/config. They
+       * wrote 14,691 rows in two months and buried the one fatal error that
+       * mattered. Never set this on anything a person could have caused.
+       */
+      unlogged?: boolean;
     } = {},
   ) {
     super(opts.internalMessage ?? publicMessage);
@@ -82,6 +92,7 @@ export class AppError extends Error {
     this.severity = opts.severity ?? (this.httpStatus >= 500 ? 'error' : 'warn');
     this.context = opts.context ?? {};
     this.fieldErrors = opts.fieldErrors;
+    this.unlogged = opts.unlogged === true;
     if (opts.cause !== undefined) this.cause = opts.cause;
   }
 }
@@ -339,14 +350,21 @@ export async function toErrorResponse(
           cause: err,
         });
 
-  await logError(env, ctx, {
-    severity: appErr.severity,
-    code: appErr.code,
-    message: appErr.message,
-    context: appErr.context,
-    stack: err instanceof Error ? (err.stack ?? null) : null,
-    httpStatus: appErr.httpStatus,
-  });
+  if (!appErr.unlogged) {
+    await logError(env, ctx, {
+      severity: appErr.severity,
+      code: appErr.code,
+      message: appErr.message,
+      context: appErr.context,
+      /*
+       * A stack only for a server fault. A 4xx is a refusal the code made on
+       * purpose, and its stack -- about 946 bytes, measured -- says only
+       * which line refused, which the code and message already say.
+       */
+      stack: appErr.httpStatus >= 500 && err instanceof Error ? (err.stack ?? null) : null,
+      httpStatus: appErr.httpStatus,
+    });
+  }
 
   const body: Record<string, unknown> = {
     error: {

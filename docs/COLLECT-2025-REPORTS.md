@@ -110,7 +110,7 @@ Go to **More ▾ → Programs** (`/configuration`) → **Ask past grantees for a
 update**.
 
 Set the window to `2025-01-01` – `2025-12-31`, enter the due date from step 3,
-and run the **dry run**.
+and press **Show me what this would do**. That is the dry run: it writes nothing.
 
 **It must say 13 grants.** Not 12, not 14.
 
@@ -118,9 +118,9 @@ and run the **dry run**.
 - **12 or fewer** means an award already has a report period, and the ask skips
   those. Find out which and why before continuing.
 
-Do not press confirm until the number is 13.
+Do not press **Ask 13 organizations** until the number is 13.
 
-> **Do not press "Create missing report obligations"** on the Reports screen.
+> **Do not press "Generate obligations from award terms"** on the Reports screen.
 > It sits near this and sounds like the same thing. It is not: it has no dry
 > run, it writes immediately, and it generates periods dated from the award
 > term — which for 2025 grants is already in the past. The ask in this step
@@ -131,7 +131,7 @@ Do not press confirm until the number is 13.
 
 ## Step 5 — Confirm the ask
 
-Press confirm. This creates thirteen report obligations. **It does not send
+Press **Ask 13 organizations**, then OK. This creates thirteen report obligations. **It does not send
 anything.**
 
 Check the compliance desk at **Grants → Reports** (`/reporting`). Thirteen
@@ -177,7 +177,7 @@ Three things about it:
 
 ## Step 7 — Send
 
-Press **"Send N now."**
+Below the list of addresses, press **Send N now**.
 
 It carries the number you were shown, the note you previewed, and a
 fingerprint of both plus every recipient address. If anything moved between

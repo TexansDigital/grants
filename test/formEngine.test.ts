@@ -184,6 +184,20 @@ describe('form loading and validation', () => {
     ).toContain('You must confirm');
   });
 
+  it('quotes a question-shaped label in the "is required" message', async () => {
+    const p = await seedProgram(db, ctx(), INSPIRE_CHANGE);
+    const def = await loadFormDefinition(db, p.formDefinitionIds.application!);
+    const labels = new Map(def.sections.flatMap((s) => s.fields).map((f) => [f.field_key, f.label.trim()]));
+    const required = validateSubmission(def, {}).errors.filter((e) => e.message.endsWith(' is required.'));
+    const questions = required.filter((e) => /[?:]$/.test(labels.get(e.field) ?? ''));
+    // Not vacuous: the seed form has question-shaped required fields.
+    expect(questions.length).toBeGreaterThan(0);
+    for (const e of questions) {
+      expect(e.message).toBe(`\u201C${labels.get(e.field)}\u201D is required.`);
+    }
+    expect(required.some((e) => /\? is required\.$/.test(e.message))).toBe(false);
+  });
+
   it('refuses to PUBLISH a form that does not collect the universal set', async () => {
     // Isolated from the seeder's pre-flight. Seeding a deficient spec is
     // rejected at pre-flight, so it cannot tell whether the publish-time gate

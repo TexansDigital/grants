@@ -104,6 +104,37 @@ export function backupPrefix(now: Date): string {
 }
 
 /**
+ * An R2 write that survives a transient failure.
+ *
+ * On 2026-11-10 one `put` failed with R2's "We encountered an internal error.
+ * Please try again. (10001)" -- an error that asks, in so many words, to be
+ * retried -- and the whole night's export was lost, because nothing retried.
+ * Three attempts with a short backoff: enough to ride out a blip, too few to
+ * hold the nightly job open if R2 is genuinely down, in which case the last
+ * error propagates and the backup fails loudly, exactly as before.
+ */
+export async function putWithRetry(
+  bucket: R2Bucket,
+  key: string,
+  body: string,
+  options: R2PutOptions,
+  attempts = 3,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<void> {
+  let last: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      await bucket.put(key, body, options);
+      return;
+    } catch (err) {
+      last = err;
+      if (i < attempts - 1) await sleep(500 * 2 ** i);
+    }
+  }
+  throw last;
+}
+
+/**
  * Export one table as NDJSON.
  *
  * NDJSON rather than SQL: it is diffable, streamable, and readable by anything,
@@ -157,7 +188,7 @@ async function exportTable(
 
   const body = parts.length > 0 ? `${parts.join('\n')}\n` : '';
   const key = `${prefix}/${table}.ndjson`;
-  await bucket.put(key, body, {
+  await putWithRetry(bucket, key, body, {
     httpMetadata: { contentType: 'application/x-ndjson' },
   });
 
@@ -206,12 +237,12 @@ export async function runBackup(env: Env, ctx: RequestContext, now = new Date())
       'database. Check a restore against the row counts above before relying on it.',
   };
 
-  await bucket.put(`${prefix}/manifest.json`, JSON.stringify(manifest, null, 2), {
+  await putWithRetry(bucket, `${prefix}/manifest.json`, JSON.stringify(manifest, null, 2), {
     httpMetadata: { contentType: 'application/json' },
   });
   // A stable key, so "did last night's backup run" is one read rather than a
   // listing sorted by hand.
-  await bucket.put('d1/latest.json', JSON.stringify(manifest, null, 2), {
+  await putWithRetry(bucket, 'd1/latest.json', JSON.stringify(manifest, null, 2), {
     httpMetadata: { contentType: 'application/json' },
   });
 

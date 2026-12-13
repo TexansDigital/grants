@@ -37,7 +37,7 @@ import { promote } from './mapsTo';
 import { answerStatements } from './submit';
 import { resolveApplicantIdentity } from './identity';
 import { issueLoginToken, TOKEN_TTL_MS } from './tokens';
-import { sendEmail, transportFor } from './email';
+import { sendEmailQuietly, transportFor } from './email';
 import { SIGN_IN_LINK, SIGN_IN_PROBLEM } from './emailTemplates';
 import { checkRateLimit, SIGN_IN_EMAIL_LIMIT, SIGN_IN_IP_LIMIT } from './rateLimit';
 import { verifyTurnstile } from './turnstile';
@@ -221,7 +221,8 @@ export async function submitEligibility(
           ? 'other_organization'
           : 'ambiguous_organization';
 
-    await sendEmail(
+    await sendEmailQuietly(
+      'ELIGIBILITY_EMAIL_NOT_SENT',
       env,
       ctx,
       {
@@ -299,7 +300,8 @@ export async function submitEligibility(
    */
   const compliance = await checkCompliance(env.DB, cycle.program_id, identity.organizationId);
   if (compliance.decision === 'block') {
-    await sendEmail(
+    await sendEmailQuietly(
+      'ELIGIBILITY_EMAIL_NOT_SENT',
       env,
       ctx,
       {
@@ -426,7 +428,8 @@ async function sendSignInLink(
 ): Promise<void> {
   const issued = await issueLoginToken(env.DB, ctx, { userId: o.userId, email: o.email });
   const base = (env.APPLICANT_BASE_URL ?? '').replace(/\/+$/, '');
-  await sendEmail(
+  await sendEmailQuietly(
+    'ELIGIBILITY_EMAIL_NOT_SENT',
     env,
     ctx,
     {

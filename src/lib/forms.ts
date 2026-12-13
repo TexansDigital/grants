@@ -15,7 +15,7 @@
  */
 
 import type { FieldDef, FieldError, StoredValue } from './fieldTypes';
-import { coerceAnswer, isStoredEmpty } from './fieldTypes';
+import { asSubject, coerceAnswer, isStoredEmpty } from './fieldTypes';
 
 export interface SectionDef {
   id: string;
@@ -219,7 +219,11 @@ export function validateSubmission(
         section: sectionTitleById.get(field.section_id),
         message: isUncheckedAttestation
           ? `You must confirm: ${field.label}`
-          : `${field.label} is required.`,
+          // A question as the subject of a sentence is quoted: "“What did
+          // this grant make possible?” is required.", not "...possible? is
+          // required.". The per-type checks in fieldTypes.ts did this from
+          // 2026-12; this, the most common message of all, did not.
+          : `${asSubject(field.label)} is required.`,
       });
     }
   }

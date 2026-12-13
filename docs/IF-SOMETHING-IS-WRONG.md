@@ -7,6 +7,29 @@ and ignore the rest until it is handled.
 
 ---
 
+## How you hear that something is wrong — added 13 December 2026
+
+Before December nothing told anyone. The nightly backup failed on 10 November
+2026 with an R2 internal error, wrote an error row, and nobody saw it, because
+nobody signed in and Data health only looks back seven days.
+
+Now, after the nightly jobs, the Worker emails every active admin a digest
+titled **"Steward: N problem(s) need(s) a look"** when either is true:
+
+- any row at severity `error` or `fatal` landed in `error_log` since the last
+  digest (each code once, with a count and a plain sentence), or
+- the newest `data.exported` audit row is more than **26 hours** old.
+
+No email means nothing was found. **It cannot tell you the Worker stopped
+running** -- a dead cron sends no digest. That is what `HEARTBEAT_URL` is for:
+set it (see `docs/SECRETS.md`) to a dead-man's-switch check such as a free
+Healthchecks.io check, and that service emails you when the nightly ping does
+not arrive. The ping is sent only when every job succeeded.
+
+The backup now retries each R2 write three times before failing.
+
+---
+
 ## Stop the bleeding
 
 ### Stop mail going out

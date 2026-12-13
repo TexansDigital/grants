@@ -80,7 +80,12 @@
      --danger is Battle Red, which is correct on white and only 4.0:1 on the
      dark internal surface -- a fail for text. These are the same meanings,
      raised to read on whichever ground they land on. */
-  --danger-ink: var(--danger);
+  /* Battle Red as TEXT clears AA only on pure white (4.53:1) and fails on
+     every tinted light ground the app uses: 3.98 on --danger-bg, 4.26 on
+     --surface-2, 4.19 on the email ground. This is the same hue, darkened
+     until it passes everywhere it lands (5.30 to 6.04). Battle Red itself
+     stays for fills, rules and borders, where the brand wants it. */
+  --danger-ink: #c8001f;
   --warn-ink: var(--warn);
   --ok-ink: var(--ok);
 
@@ -269,15 +274,24 @@ h3 {
   top: var(--space-4);
 }
 
-/* Visually hidden but announced. */
+/*
+ * Visually hidden but announced.
+ *
+ * !important ON PURPOSE, the one place in these sheets it belongs. A utility
+ * that says "take no space" has to beat every component rule, and specificity
+ * cannot promise that: `.field input[type='file']` (0,2,1) out-ranked this
+ * (0,1,0), gave the hidden file input width:100% and padding, and pushed the
+ * grantee report form 57px past the edge of a 375px phone (2026-12-13).
+ */
 .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
 }

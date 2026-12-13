@@ -383,10 +383,42 @@ export async function submitReport(
   const submissionId = newId();
   const fields = allFields(definition);
 
+  /*
+   * Earlier submissions of THIS report. Non-empty only on a resubmission after
+   * revisions were requested; their files may be carried forward rather than
+   * uploaded again. See resolveAttachments.
+   */
+  const prior = (
+    await db
+      .prepare(`SELECT id FROM report_submissions WHERE report_period_id = ?`)
+      .bind(periodId)
+      .all<{ id: string }>()
+  ).results?.map((r) => r.id) ?? [];
+
   const attachments = await resolveAttachments(
-    db, period.organization_id, submissionId, definition, outcome.answers,
+    db, period.organization_id, submissionId, definition, outcome.answers, prior,
   );
   if (attachments.errors.length > 0) throw validationFailed(attachments.errors);
+
+  /*
+   * Which of those files are being MOVED from an earlier version. A file has
+   * one parent, so carrying it forward takes it off the superseded submission;
+   * this list goes on the audit row so the earlier version's files remain
+   * reconstructable from the trail rather than silently rewritten.
+   */
+  const carriedForward =
+    prior.length > 0 && attachments.ids.length > 0
+      ? ((
+          await db
+            .prepare(
+              `SELECT id FROM attachments
+                WHERE id IN (${attachments.ids.map(() => '?').join(',')})
+                  AND parent_id IN (${prior.map(() => '?').join(',')})`,
+            )
+            .bind(...attachments.ids, ...prior)
+            .all<{ id: string }>()
+        ).results?.map((r) => r.id) ?? [])
+      : [];
 
   // ---- promotion -----------------------------------------------------------
   const metricFields = fields.filter((f) => f.metric_definition_id);
@@ -476,15 +508,52 @@ export async function submitReport(
     );
   }
 
+  /*
+   * THE DRAFT ROW BECOMES THE RECORD OF WHAT WAS FILED, in the shape the form
+   * posts. Before 2026-12 it kept only the last autosave, while the filing
+   * merged that with whatever arrived on the final screen -- so a report sent
+   * back for revisions had nothing exact to reopen from, and reopened blank.
+   * requestReportRevisions copies this row into a fresh open draft.
+   *
+   * With no draft at all (a client that never autosaved), one is written,
+   * already submitted, so the same is true of every filing.
+   */
+  const filedAs = JSON.stringify(answers);
   if (draft) {
     statements.push(
       db
         .prepare(
+          /*
+           * The filed answers replace the draft's ONLY IF NOTHING HAS TOUCHED
+           * IT SINCE THIS FILING READ IT (updated_at unchanged). An autosave
+           * from a second tab can land in between; it has already told the
+           * grantee "Saved", and overwriting it with the older copy this
+           * filing read would make that a lie. The first version of this
+           * change did exactly that, and "two devices at once" in
+           * reportSubmit.test.ts caught it. When an autosave won, its newer
+           * text is kept -- which is also what the grantee would want to
+           * reopen if the report comes back for revisions.
+           */
           `UPDATE report_drafts
-              SET submitted_at = ?, report_submission_id = ?
+              SET submitted_at = ?, report_submission_id = ?,
+                  answers_json = CASE WHEN updated_at = ? THEN ? ELSE answers_json END
             WHERE id = ? AND submitted_at IS NULL AND ${guard}`,
         )
-        .bind(now, submissionId, draft.id, ...guardBinds),
+        .bind(now, submissionId, draft.updated_at, filedAs, draft.id, ...guardBinds),
+    );
+  } else {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO report_drafts
+             (id, report_period_id, organization_id, form_definition_id, answers_json,
+              updated_at, updated_by_user_id, created_at, submitted_at, report_submission_id)
+           SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${guard}`,
+        )
+        .bind(
+          newId(), periodId, period.organization_id, period.form_definition_id, filedAs,
+          now, session.userId, now, now, submissionId, ...guardBinds,
+        ),
     );
   }
 
@@ -500,6 +569,8 @@ export async function submitReport(
         funds_spent_cents: fundsSpentCents,
         metrics_recorded: promotedMetrics.length,
         attachments: attachments.ids.length,
+        // Moved from an earlier version of this report; see carriedForward.
+        ...(carriedForward.length > 0 ? { carried_forward_attachment_ids: carriedForward } : {}),
       },
     }, { guard: { sql: guard, binds: guardBinds } }),
     // LAST. Its row count is the authoritative answer about whether this call

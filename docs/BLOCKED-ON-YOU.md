@@ -8,6 +8,27 @@ Last updated: 9 October 2026.
 
 ---
 
+## 00. Back after two months — 13 December 2026
+
+Read from production on 13 December, not remembered: **13 awards, $469,000,
+0 report obligations, no staff sign-in since 11 October, Amanda never.** The
+2025 update has not been asked for. The v2 report questions were never
+applied; the live form is still v1. One nightly backup failed (10 November)
+and nobody was told.
+
+| # | Action | Who |
+|---|---|---|
+| 1 | **Pull, then deploy**: `git pull` then `npm run deploy:production` (alerts, the revisions fix, sign-in and phone fixes) | You |
+| 2 | Set `HEARTBEAT_URL` (see `docs/SECRETS.md`) | You, optional |
+| 3 | Apply the v2 questions and publish the form (§2.1a, §2.1b), **before** the first grantee answers | You |
+| 4 | Pick the due date, then **Ask past grantees for an update** (`docs/COLLECT-2025-REPORTS.md`) | You |
+| 5 | Ask Amanda to sign in once | You |
+| 6 | DMARC `np=reject`, then `p=quarantine` — two months of reports now exist | You, DNS |
+| 7 | Restore drill (`docs/RESTORE.md`), due about January | You + Claude |
+| 8 | Book the security review (§1.5) | You |
+
+---
+
 ## 0. Do these, in this order — 9 October 2026
 
 **Do not set a due date for the 2025 update until §3.10 is decided.** That was

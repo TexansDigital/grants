@@ -47,7 +47,7 @@ export function GranteeHome({ data, onOpenReport, now = new Date() }: Props): Re
 
   return (
     <>
-      <div className="section-head">
+      <div className="section-head portal-head">
         <h2 tabIndex={-1} data-route-heading>
           {data.organization.name ?? 'Your grants'}
         </h2>

@@ -14,7 +14,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { saveStateLabel, type DraftSyncState } from './draftSync';
 
-export function ServerSaveState({ state }: { state: DraftSyncState }): ReactElement {
+export function ServerSaveState({
+  state,
+  visualOnly = false,
+}: {
+  state: DraftSyncState;
+  /**
+   * A second, sighted-only copy of the same state. The report form shows one
+   * at the top, where a phone user actually is, and keeps the announcing one
+   * at the bottom: two live regions would read every save twice.
+   */
+  visualOnly?: boolean;
+}): ReactElement {
   const [, setTick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setTick((n) => n + 1), 15_000);
@@ -27,6 +38,14 @@ export function ServerSaveState({ state }: { state: DraftSyncState }): ReactElem
   const changed = announced.current !== state.status;
   announced.current = state.status;
   const bad = state.status === 'failed' || state.status === 'signed_out';
+
+  if (visualOnly) {
+    return (
+      <span className={bad ? 'counter danger' : 'counter'} aria-hidden="true">
+        {saveStateLabel(state)}
+      </span>
+    );
+  }
 
   return (
     <span

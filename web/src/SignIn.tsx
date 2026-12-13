@@ -39,15 +39,22 @@ interface Props {
   reason?: 'expired' | null;
   /** Offered only when a program is actually open. */
   onSeeOpenGrants?: (() => void) | undefined;
+  /** Where a stuck person can write. From configuration; null hides the line. */
+  supportEmail?: string | null;
 }
 
 type State =
   | { kind: 'asking' }
   | { kind: 'sending' }
-  | { kind: 'sent'; message: string }
+  | { kind: 'sent'; message: string; to: string }
   | { kind: 'error'; message: string };
 
-export function SignIn({ turnstileSiteKey, reason = null, onSeeOpenGrants }: Props): ReactElement {
+export function SignIn({
+  turnstileSiteKey,
+  reason = null,
+  onSeeOpenGrants,
+  supportEmail = null,
+}: Props): ReactElement {
   const [email, setEmail] = useState('');
   const [token, setToken] = useState<string | null>(null);
   const [state, setState] = useState<State>({ kind: 'asking' });
@@ -57,10 +64,25 @@ export function SignIn({ turnstileSiteKey, reason = null, onSeeOpenGrants }: Pro
       e.preventDefault();
       const address = email.trim();
       if (address === '') return;
+      /*
+       * A BASIC SHAPE CHECK, and only that. The server answers every address
+       * with the same "if it is on file" reply -- deliberately, so this page
+       * cannot be used to find out who has an account -- which meant a typo
+       * like "nope" got a cheerful "check your email" and then nothing, for
+       * ever. This catches the typo without telling anybody anything about
+       * which addresses exist.
+       */
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+        setState({
+          kind: 'error',
+          message: 'That does not look like a full email address. Check it and try again.',
+        });
+        return;
+      }
       setState({ kind: 'sending' });
       try {
         const res = await authApi.requestLink(address, token);
-        setState({ kind: 'sent', message: res.message });
+        setState({ kind: 'sent', message: res.message, to: address });
       } catch (err) {
         setState({
           kind: 'error',
@@ -80,10 +102,23 @@ export function SignIn({ turnstileSiteKey, reason = null, onSeeOpenGrants }: Pro
         <h2 tabIndex={-1} data-route-heading>
           Check your email
         </h2>
-        <p>{state.message}</p>
+        {/*
+          WHICH ADDRESS, said back. A person who mistyped, or used a colleague's
+          address, otherwise waits for an email that is never coming. Showing
+          the address they entered is not a disclosure -- they just typed it.
+        */}
+        <p>
+          We sent it to <strong className="nowrap-anywhere">{state.to}</strong>, if that address is
+          on file with us.
+        </p>
         <p className="help">
-          The link opens your grants and reports. It works once and it expires, so if it has
-          been a while, come back here and ask for another.
+          The link works once and expires after 15 minutes. Nothing after five minutes? Check
+          your spam folder, then try the address our email was sent to.
+          {supportEmail && (
+            <>
+              {' '}Still stuck? Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
+            </>
+          )}
         </p>
         <div className="actions">
           <button
@@ -94,7 +129,7 @@ export function SignIn({ turnstileSiteKey, reason = null, onSeeOpenGrants }: Pro
               setToken(null);
             }}
           >
-            Send another link
+            Use a different address
           </button>
         </div>
       </div>
@@ -107,11 +142,26 @@ export function SignIn({ turnstileSiteKey, reason = null, onSeeOpenGrants }: Pro
         Sign in
       </h2>
 
+      {/*
+        "YOUR SIGN-IN HAS EXPIRED" WAS THE FIRST THING EVERY GRANTEE SAW.
+        `reason === 'expired'` is set whenever a signed-out visitor reaches a
+        protected page -- and the reminder email links straight to one. So all
+        thirteen organizations, on their first ever visit, were told a sign-in
+        they never had had expired. Two independent reviews in 2026-12 put it
+        first. This wording is true for a first visit and for a session that
+        ran out mid-task, so it does not need to know which.
+      */}
       {reason === 'expired' ? (
-        <p>
-          Your sign-in has expired, which is normal — they are deliberately short-lived. Enter
-          your email and we will send a new link.
-        </p>
+        <>
+          <p>
+            Sign in to file your grant report. Enter the email address our message was sent to,
+            and we will email you a link. There is no password.
+          </p>
+          <p className="help">
+            Already started? Sign-ins expire on purpose, and anything you had saved is still
+            there.
+          </p>
+        </>
       ) : (
         <p>
           Enter the email address the Houston Texans Foundation has for your organization. We

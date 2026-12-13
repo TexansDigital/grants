@@ -207,15 +207,47 @@ export function UploadField({
         </ul>
       )}
 
+      {/*
+        THE PICKER, as a real button-shaped label over a visually hidden input.
+
+        The browser's own control said "No file chosen" directly beneath a
+        photo the grantee had just attached -- contradicting the list above it
+        -- and rendered "Choose Files" unbranded and small. A mobile review in
+        2026-12 put it with the sideways-scroll bug as the change that would
+        most help phones, because photos are what the Foundation most wants.
+
+        The INPUT stays the real control: sr-only rather than display:none, so
+        it keeps its focus, its accessible name from the field label, and the
+        error summary's anchor still lands on it. The label is only the tap
+        target, and shows the input's keyboard focus (see .upload-pick in
+        form.css). `capture` is deliberately NOT set: it would force the camera
+        and hide the photo library, where most of these pictures already are.
+      */}
       <input
         {...inputProps}
         ref={inputRef}
+        className="sr-only upload-input"
         type="file"
         multiple={maxFiles > 1}
         disabled={remaining === 0}
         accept={acceptAttribute(field.validation?.allowed_mime)}
         onChange={(e) => void start(Array.from(e.target.files ?? []))}
       />
+      {remaining > 0 && (
+        <label
+          htmlFor={String(inputProps.id ?? '')}
+          className="btn secondary upload-pick"
+          aria-hidden="true"
+        >
+          {value.length === 0
+            ? maxFiles > 1
+              ? 'Add photos or video'
+              : 'Choose a file'
+            : maxFiles > 1
+              ? 'Add another'
+              : 'Replace the file'}
+        </label>
+      )}
 
       {remaining === 0 && value.length > 0 && (
         <p className="help">

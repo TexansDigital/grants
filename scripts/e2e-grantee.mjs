@@ -27,6 +27,7 @@
  */
 
 import { chromium } from 'playwright';
+import { findChromium } from './lib/browser.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID, createHash, randomBytes } from 'node:crypto';
 import { writeFileSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -36,7 +37,7 @@ import { join } from 'node:path';
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 const APP = process.env.STEWARD_WORKER ?? 'http://127.0.0.1:8787';
 const BROWSER =
-  process.env.PLAYWRIGHT_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  findChromium();
 
 let failures = 0;
 const check = (label, actual, expected) => {
@@ -197,6 +198,21 @@ let formId = sql(
             WHERE ff.form_definition_id = fd.id
               AND ff.field_key IN (${DRIVEN_FIELDS.map((f) => `'${f}'`).join(',')})
           ) = ${DRIVEN_FIELDS.length}
+      -- The KEYS are not enough either (2026-12): a local database that had
+      -- the real v2 questions applied holds a form with these same keys but
+      -- different wording and different required fields, and the assertions
+      -- below about what is missing then fail against somebody else's form.
+      -- Pin the wording and requiredness of the required questions too.
+      AND (SELECT COUNT(*) FROM form_fields ff
+            WHERE ff.form_definition_id = fd.id AND ff.is_required = 1) = 3
+      AND EXISTS (SELECT 1 FROM form_fields ff
+            WHERE ff.form_definition_id = fd.id AND ff.is_required = 1
+              AND ff.field_key = 'metric_individuals_served'
+              AND ff.label = 'How many individuals did this grant directly serve?')
+      AND NOT EXISTS (SELECT 1 FROM form_definitions newer
+            WHERE newer.program_id = fd.program_id AND newer.kind = 'report'
+              AND newer.status = 'published' AND newer.deleted_at IS NULL
+              AND newer.version > fd.version)
     LIMIT 1`)[0]?.id;
 
 if (!formId) {
@@ -211,7 +227,7 @@ if (!formId) {
    */
   const version = 1 + Number(sql(
     `SELECT COALESCE(MAX(version),0) AS v FROM form_definitions
-      WHERE program_id='${programId}' AND form_key='grant_report'`)[0].v);
+      WHERE program_id='${programId}' AND (form_key='grant_report' OR kind='report')`)[0].v);
   sql(`INSERT INTO form_definitions
          (id, program_id, form_key, stage_id, kind, name, version, status,
           created_at, updated_at)
@@ -382,6 +398,15 @@ truthy('the questions come from the metric definitions',
   await page.locator('#field-metric_individuals_served').isVisible());
 truthy('the unit from the spreadsheet reaches the screen',
   (await page.locator('#field-metric_volunteer_hours').innerText()).includes('hours'));
+
+// ---- on a phone, nothing pushes the page sideways --------------------------
+// A visually hidden file input once took full width and padding and made this
+// form scroll sideways at 375px. Measured, not looked at.
+await page.setViewportSize({ width: 375, height: 812 });
+await page.waitForTimeout(100);
+check('at phone width the form does not scroll sideways',
+  await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+await page.setViewportSize({ width: 1280, height: 720 });
 
 // ---- an incomplete report is refused, in the grantee's own words -----------
 await page.getByRole('button', { name: 'Send this report' }).click();

@@ -311,6 +311,17 @@ export async function resolveAttachments(
   parentId: string,
   definition: FormDefinition,
   answers: ReadonlyMap<string, StoredValue>,
+  /*
+   * Earlier parents whose files this submission may carry forward. EMPTY for
+   * an application, which behaves exactly as it always has.
+   *
+   * For a report sent back for revisions: its photos and documents are
+   * already parented to the earlier submission, and without this every one of
+   * them was refused as "could not be verified -- please upload the file
+   * again". A grantee asked to change one sentence had to re-upload a 200 MB
+   * video from a phone. Found by a debugging review, 2026-12.
+   */
+  priorParentIds: readonly string[] = [],
 ): Promise<{ ids: string[]; errors: FieldError[] }> {
   const errors: FieldError[] = [];
   const claimed: { fieldKey: string; label: string; attachmentId: string }[] = [];
@@ -345,10 +356,14 @@ export async function resolveAttachments(
         `SELECT id FROM attachments
           WHERE organization_id = ?
             AND deleted_at IS NULL
-            AND (parent_id IS NULL OR parent_id = ?)
+            AND (parent_id IS NULL OR parent_id = ?${
+              priorParentIds.length > 0
+                ? ` OR parent_id IN (${priorParentIds.map(() => '?').join(',')})`
+                : ''
+            })
             AND id IN (${chunk.map(() => '?').join(',')})`,
       )
-      .bind(organizationId, parentId, ...chunk)
+      .bind(organizationId, parentId, ...priorParentIds, ...chunk)
       .all<{ id: string }>();
     for (const r of results ?? []) owned.add(r.id);
   }

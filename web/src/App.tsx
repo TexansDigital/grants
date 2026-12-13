@@ -232,6 +232,7 @@ export function App(): ReactElement {
   const [open, setOpen] = useState<{
     cycles: OpenCycle[];
     turnstileSiteKey: string | null;
+    supportEmail?: string | null;
   } | null>(null);
   const [eligibility, setEligibility] = useState<{
     cycle: OpenCycle;
@@ -626,6 +627,7 @@ export function App(): ReactElement {
       <PortalShell organization={null} heading="Sign in">
         <SignIn
           turnstileSiteKey={open?.turnstileSiteKey ?? null}
+          supportEmail={open?.supportEmail ?? null}
           reason={new URLSearchParams(search).has('expired') ? 'expired' : null}
           onSeeOpenGrants={hasOpenCycles ? () => navigate('/apply') : undefined}
         />
@@ -713,7 +715,13 @@ export function App(): ReactElement {
   if (route.name === 'portal') {
     if (!portal) return <Message title="Loading"><p>Loading…</p></Message>;
     return (
-      <PortalShell organization={portal.organization.name}>
+      /*
+       * "Grant reporting" in the header, not the organization's name. The page
+       * heading below already names the organization, and saying it twice
+       * pushed the one button that matters -- "File this report" -- below
+       * the fold on every phone: y=986 on an 812-tall screen.
+       */
+      <PortalShell organization={null} heading="Grant reporting">
         {/*
           * ABOVE the reports, deliberately. The portal's rule is that the
           * outstanding thing is the first thing on the page with a button on

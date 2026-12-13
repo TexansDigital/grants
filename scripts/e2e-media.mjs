@@ -38,6 +38,7 @@
  */
 
 import { chromium } from 'playwright';
+import { findChromium } from './lib/browser.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID, createHash, randomBytes } from 'node:crypto';
 import { writeFileSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -47,7 +48,7 @@ import { join } from 'node:path';
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 const APP = process.env.STEWARD_WORKER ?? 'http://127.0.0.1:8787';
 const BROWSER =
-  process.env.PLAYWRIGHT_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  findChromium();
 
 let failures = 0;
 const check = (label, actual, expected) => {

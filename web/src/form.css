@@ -439,7 +439,7 @@
   align-self: flex-end;
 }
 .counter[data-over='true'] {
-  color: var(--danger);
+  color: var(--danger-ink);
   font-weight: 600;
 }
 
@@ -448,7 +448,7 @@
   display: flex;
   gap: var(--space-2);
   align-items: baseline;
-  color: var(--danger);
+  color: var(--danger-ink);
   font-size: var(--step--1);
   font-weight: 600;
   margin: 0;
@@ -512,6 +512,11 @@
   background: var(--surface-2);
   color: var(--ink-2);
   display: grid;
+  /* minmax(0, 1fr), not an auto column. A phone camera-roll filename has no
+     spaces to break at, so an auto column grew to fit it and pushed the whole
+     report page 568px wide on a 375px phone -- sideways scrolling, on the one
+     part of the report the Foundation most wants: the photos. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -574,6 +579,16 @@
    paragraph. */
 .upload-errors .error {
   display: block;
+  overflow-wrap: anywhere;
+}
+.upload-list li {
+  overflow-wrap: anywhere;
+}
+/* Open and Remove were 42x25 and 62x25 px -- under the 44px minimum, on the
+   control a thumb is most likely to miss and hit the neighbour of. */
+.upload-list .linklike {
+  min-height: 44px;
+  padding: 0 var(--space-2);
 }
 .upload-errors .error::before {
   margin-right: var(--space-2);
@@ -906,7 +921,7 @@
 /* Red ONLY when a date has actually passed. Reserved means reserved: a report
    due in three weeks is not an alert. */
 .portal-due[data-tone='late'] {
-  color: var(--danger);
+  color: var(--danger-ink);
   font-weight: 600;
 }
 .portal-due[data-tone='done'] {
@@ -929,7 +944,7 @@
 }
 .portal-chip[data-tone='late'] {
   border-color: var(--danger-line);
-  color: var(--danger);
+  color: var(--danger-ink);
   background: var(--danger-bg);
 }
 .portal-chip[data-tone='done'] {
@@ -1196,4 +1211,55 @@ td.row-actions .btn {
   margin-top: var(--space-5);
   padding-top: var(--space-4);
   border-top: 1px solid var(--line);
+}
+
+/*
+ * Headings take focus on route change so a screen reader announces the new
+ * page. They are not controls and are never tabbed to (tabIndex -1), so the
+ * focus ring on them is noise: on a phone it drew a blue box round the first
+ * thing a grantee saw. Interactive elements keep theirs (WCAG 2.4.7).
+ */
+[data-route-heading]:focus {
+  outline: none;
+}
+
+/* The upload picker's visible face. The real <input type=file> is sr-only
+   beside it; this label is what a thumb hits. aria-hidden on the label so a
+   screen reader hears the input once, by its field name, not twice. */
+.upload-pick {
+  justify-self: start;
+  min-height: 44px;
+  cursor: pointer;
+}
+.upload-input:focus-visible + .upload-pick {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.upload-input:disabled + .upload-pick {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The grantee's home heading is an organization name, and some are long
+   ("Greater Northeast Houston Community Development and Youth Empowerment
+   Collaborative" ran to seven lines at 320px at the page-heading size).
+   One step down, and allowed to break, so the first report and its button
+   sit on the first screen of a phone. */
+.portal-head h2 {
+  font-size: var(--step-2);
+  overflow-wrap: anywhere;
+}
+
+/* The report form's sighted-only save state, near the top where a phone user
+   is typing. Sticky, so it stays in view the length of the form; small, so it
+   is a reassurance and not a banner. */
+.save-state-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-2) 0;
+  background: var(--surface-2);
+  font-size: 0.8125rem;
 }

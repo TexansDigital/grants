@@ -61,7 +61,7 @@ export const publicApi = {
     }),
 
   cycles: (signal?: AbortSignal) =>
-    request<{ cycles: OpenCycle[]; turnstileSiteKey: string | null }>(
+    request<{ cycles: OpenCycle[]; turnstileSiteKey: string | null; supportEmail?: string | null }>(
       '/api/public/cycles',
       signal ? { signal } : {},
     ),

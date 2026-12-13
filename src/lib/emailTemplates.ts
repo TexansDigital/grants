@@ -141,6 +141,15 @@ interface LayoutParts {
   blocks: string[];
   action?: { label: string; url: string };
   /**
+   * Draw the action after this many blocks instead of after all of them.
+   *
+   * For a letter whose point is one tap: on a phone the reminder's button
+   * started at the very bottom of the first screen, beneath the sign-in
+   * explanation and the compliance sentence. The thing to do belongs next to
+   * the thing it is about.
+   */
+  actionAfter?: number;
+  /**
    * Plain text. Escaped here, unlike `blocks`, because a footer is a sentence
    * rather than markup -- and the moment one carries an organization name, an
    * unescaped footer is an injection with nothing to catch it.
@@ -165,16 +174,35 @@ function layout(parts: LayoutParts): string {
   // Square. The brand's radius is none, 4px at the absolute most for
   // interactive chrome, and a rounded button is the detail that makes a
   // careful letter look like it came from a template gallery.
+  //
+  // FULL WIDTH, SENTENCE CASE, NO TRACKING. It was uppercase with wide
+  // letter-spacing, which on a 375px phone broke "OPEN THE REPORTING PAGE"
+  // across two lines and made a 293x64 block that read as a banner rather
+  // than a button. A block-level link fills the column, is the easiest thing
+  // on the screen to hit with a thumb, and never wraps a short label. Mail
+  // clients that ignore display:block fall back to the inline button, which
+  // is what every letter had before.
   const action = parts.action
     ? `
         <tr><td style="padding:8px 0 24px 0;">
           <a href="${safeUrl(parts.action.url)}"
-             style="display:inline-block;background:${BLUE};color:${PAPER};
-                    text-decoration:none;font-weight:700;font-size:16px;
-                    letter-spacing:0.04em;text-transform:uppercase;
-                    padding:14px 26px;border-radius:2px;">${escapeHtml(parts.action.label)}</a>
+             style="display:block;text-align:center;background:${BLUE};color:${PAPER};
+                    text-decoration:none;font-weight:700;font-size:17px;
+                    padding:16px 20px;border-radius:2px;">${escapeHtml(parts.action.label)}</a>
         </td></tr>`
     : '';
+
+  /*
+   * Exactly ONE place the action is drawn: after block `actionSlot`, where the
+   * last block is the default. The first version of this drew it twice when
+   * actionAfter equalled the block count -- once in the loop, once after it.
+   */
+  const actionSlot =
+    parts.actionAfter !== undefined &&
+    parts.actionAfter >= 1 &&
+    parts.actionAfter < parts.blocks.length
+      ? parts.actionAfter
+      : parts.blocks.length;
 
   // Tables, not flexbox. Outlook renders neither modern CSS nor a bare <div>
   // centred, and this letter has to survive whatever the recipient opens it in.
@@ -242,11 +270,12 @@ function layout(parts: LayoutParts): string {
           </td></tr>
           ${parts.blocks
             .map(
-              (b) =>
-                `<tr><td style="padding:0 0 14px 0;font-size:15px;line-height:1.55;color:${INK};">${b}</td></tr>`,
+              (b, i) =>
+                `<tr><td style="padding:0 0 14px 0;font-size:15px;line-height:1.55;color:${INK};">${b}</td></tr>` +
+                (i === actionSlot - 1 ? action : ''),
             )
             .join('\n          ')}
-          ${action}
+          ${actionSlot === parts.blocks.length ? action : ''}
         </table>
       </td></tr>
       ${footer}
@@ -1053,38 +1082,64 @@ export const REPORT_REMINDER: EmailTemplate<ReportReminderVars> = {
   key: 'report_reminder',
   render(v) {
     const overdue = v.lines.filter((l) => l.daysUntilDue < 0);
-    const soon = v.lines.filter((l) => l.daysUntilDue >= 0);
     const many = v.lines.length > 1;
 
+    /*
+     * COUNT WHAT THE SENTENCE IS ABOUT. With one report late and one not, the
+     * subject said "2 grant reports are outstanding" while the heading said
+     * "A grant report is outstanding" -- two counts, both of something
+     * different. When anything is late, both now count the LATE ones; the
+     * list below names every report either way.
+     */
+    const lateCount =
+      overdue.length === 1 ? 'A grant report is overdue' : `${overdue.length} grant reports are overdue`;
     const subject = overdue.length > 0
-      ? many
-        ? `${v.lines.length} grant reports are outstanding`
-        : 'Your grant report is overdue'
+      ? lateCount
       : many
         ? `${v.lines.length} grant reports are due soon`
         : `Your ${v.lines[0]?.label.toLowerCase() ?? 'grant report'} is due ${v.lines[0]?.dueDisplay ?? 'soon'}`;
+    const heading = overdue.length > 0
+      ? lateCount
+      : many
+        ? 'Grant reports are due'
+        : 'A grant report is due';
 
     const lead = overdue.length > 0
       ? `The Houston Texans Foundation is waiting on ${many ? 'reports' : 'a report'} from ` +
         `${v.organizationName}.`
       : `${v.organizationName} has ${many ? 'grant reports' : 'a grant report'} due.`;
 
-    /** "Final report (Inspire Change) — due 31 March. Overdue." */
-    const line = (l: ReminderLine): string => {
-      const state =
-        l.daysUntilDue < 0
-          ? ' Overdue.'
-          : l.daysUntilDue === 0
-            ? ' Due today.'
-            : l.daysUntilDue === 1
-              ? ' Due tomorrow.'
-              : ` Due in ${l.daysUntilDue} days.`;
-      return `${l.label} (${l.programName}) — ${l.dueDisplay}.${state}`;
-    };
+    /*
+     * ONE WORDING FOR THE DATE, used by the text part and the HTML part alike.
+     * They were two copies of the same ternary, which is how two parts of one
+     * letter come to disagree.
+     *
+     * The date leads and says what it is. "March 31, 2026. Overdue." left the
+     * reader to work out whether March 31 was when it was due or when it went
+     * late; "Was due March 31, 2026." does not.
+     */
+    const dueWords = (l: ReminderLine): string =>
+      l.daysUntilDue < 0
+        ? `Was due ${l.dueDisplay}.`
+        : l.daysUntilDue === 0
+          ? `Due today, ${l.dueDisplay}.`
+          : l.daysUntilDue === 1
+            ? `Due tomorrow, ${l.dueDisplay}.`
+            : `Due ${l.dueDisplay} (in ${l.daysUntilDue} days).`;
 
+    /*
+     * WHICH ADDRESS TO USE. A reminder is forwarded inside an organization,
+     * and a colleague with no account who asks for a link is told "if that
+     * address is on file" and then receives nothing, for ever. Saying which
+     * address works is the cheapest fix for the commonest dead end.
+     */
     const howTo =
-      'Open the reporting page and enter your email address. We will send you a ' +
-      'link to sign in. There is no password, and this email does not contain one.';
+      'Open the reporting page and enter the address this email was sent to. We will ' +
+      'send you a link to sign in. There is no password, and this email does not contain one.';
+
+    /* Generic on purpose: the questions belong to each program, not to this
+       template, and saying what they are here would be wrong for the next one. */
+    const resume = 'The report saves as you go, so you can start on your phone and finish later.';
 
     const consequence =
       overdue.length > 0
@@ -1109,19 +1164,20 @@ export const REPORT_REMINDER: EmailTemplate<ReportReminderVars> = {
       text: textBlock([
         lead,
         '',
-        ...v.lines.map((l) => `  ${line(l)}`),
+        ...v.lines.map((l) => `  ${l.label} (${l.programName}). ${dueWords(l)}`),
         ...(note ? ['', note] : []),
         '',
-        howTo,
+        `Open the reporting page: ${v.portalUrl}`,
         '',
-        v.portalUrl,
+        howTo,
+        resume,
         ...(consequence ? ['', consequence] : []),
         '',
         askForHelp,
       ]),
       html: layout({
         preview: lead,
-        heading: overdue.length > 0 ? 'A grant report is outstanding' : 'A grant report is due',
+        heading,
         blocks: [
           escapeHtml(lead),
           `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">` +
@@ -1130,16 +1186,7 @@ export const REPORT_REMINDER: EmailTemplate<ReportReminderVars> = {
                 (l) =>
                   `<tr><td style="padding:6px 0;font-size:15px;line-height:1.5;">` +
                   `<strong>${escapeHtml(l.label)}</strong> &middot; ${escapeHtml(l.programName)}<br>` +
-                  `<span style="color:${INK_SOFT};">${escapeHtml(l.dueDisplay)}.` +
-                  `${escapeHtml(
-                    l.daysUntilDue < 0
-                      ? ' Overdue.'
-                      : l.daysUntilDue === 0
-                        ? ' Due today.'
-                        : l.daysUntilDue === 1
-                          ? ' Due tomorrow.'
-                          : ` Due in ${l.daysUntilDue} days.`,
-                  )}</span></td></tr>`,
+                  `<span style="color:${INK_SOFT};">${escapeHtml(dueWords(l))}</span></td></tr>`,
               )
               .join('') +
             `</table>`,
@@ -1151,9 +1198,15 @@ export const REPORT_REMINDER: EmailTemplate<ReportReminderVars> = {
           ...(note
             ? [escapeHtml(note).replace(/\r?\n/g, '<br>')]
             : []),
-          escapeHtml(howTo),
+          `${escapeHtml(howTo)} ${escapeHtml(resume)}`,
           ...(consequence ? [escapeHtml(consequence)] : []),
         ],
+        /*
+         * The button straight after the reports (and the Foundation's note,
+         * when there is one), not after the explanation and the compliance
+         * sentence. On a phone it began at the very bottom of the first screen.
+         */
+        actionAfter: note ? 3 : 2,
         action: { label: 'Open the reporting page', url: v.portalUrl },
         footer: askForHelp,
       }),
@@ -1284,6 +1337,94 @@ export const GRANTEE_CLAIM_APPROVED: EmailTemplate<GranteeClaimApprovedVars> = {
  * test/email.test.ts walks this object and demands a fixture for each, so
  * adding one without rendering it at least once is not possible.
  */
+export interface SystemAlertLine {
+  /** A sentence a non-developer can act on, not the internal code. */
+  what: string;
+  /** The internal code, kept for whoever has to look it up. */
+  code: string;
+  count: number;
+  lastDisplay: string;
+  /** The logged message, already scrubbed of secrets when it was written. */
+  detail: string;
+}
+
+export interface SystemAlertVars {
+  lines: SystemAlertLine[];
+  /** "No successful backup since ..." when the backup is stale; else null. */
+  backupWarning: string | null;
+  /** Data health, when a staff hostname is configured. */
+  reviewUrl: string | null;
+}
+
+/**
+ * "Something in Steward needs a look."
+ *
+ * ASKED FOR IN 2026-12, after two months in which a fatal backup failure sat
+ * unseen in the error log under 14,691 scanner rows, no staff member signed
+ * in, and nothing told anybody. The system already logged every failure it
+ * knew about at `error` or `fatal`; none of them reached a person. This is the
+ * one message that does, at most once a day, to every active admin.
+ *
+ * Written for whoever is on call rather than for a developer: each line says
+ * what broke in words, how often, and when; the code is underneath for the
+ * person who has to look it up.
+ */
+export const SYSTEM_ALERT: EmailTemplate<SystemAlertVars> = {
+  key: 'system_alert',
+  render(v) {
+    const n = v.lines.reduce((a, l) => a + l.count, 0) + (v.backupWarning ? 1 : 0);
+    const subject = n === 1 ? 'Steward: 1 problem needs a look' : `Steward: ${n} problems need a look`;
+    const lead =
+      'Something in Steward failed and nobody would otherwise have been told. ' +
+      'Nothing in this message was sent to any grantee or applicant.';
+    const rows = v.lines.map(
+      (l) =>
+        `  ${l.what} ${l.count === 1 ? 'Once' : `${l.count} times`}, last ${l.lastDisplay}.\n` +
+        `    ${l.code}: ${l.detail}`,
+    );
+    return {
+      subject,
+      text: textBlock([
+        lead,
+        '',
+        ...(v.backupWarning ? [`  ${v.backupWarning}`, ''] : []),
+        ...rows,
+        '',
+        v.reviewUrl ? `Data health in Steward has the detail: ${v.reviewUrl}` : 'Data health in Steward has the detail.',
+        '',
+        'You get at most one of these a day, and none at all on a day when nothing failed.',
+      ]),
+      html: layout({
+        preview: lead,
+        heading: 'Something needs a look',
+        blocks: [
+          escapeHtml(lead),
+          ...(v.backupWarning ? [`<strong>${escapeHtml(v.backupWarning)}</strong>`] : []),
+          ...(v.lines.length > 0
+            ? [
+                `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">` +
+                  v.lines
+                    .map(
+                      (l) =>
+                        `<tr><td style="padding:6px 0;font-size:15px;line-height:1.5;">` +
+                        `<strong>${escapeHtml(l.what)}</strong><br>` +
+                        `<span style="color:${INK_SOFT};">` +
+                        `${escapeHtml(l.count === 1 ? 'Once' : `${l.count} times`)}, last ${escapeHtml(l.lastDisplay)}.` +
+                        `<br><span style="font-family:Consolas,Menlo,monospace;font-size:13px;">` +
+                        `${escapeHtml(l.code)}: ${escapeHtml(l.detail)}</span></span></td></tr>`,
+                    )
+                    .join('') +
+                  `</table>`,
+              ]
+            : []),
+        ],
+        ...(v.reviewUrl ? { action: { label: 'Open Data health', url: v.reviewUrl } } : {}),
+        footer: 'You get at most one of these a day, and none at all on a day when nothing failed.',
+      }),
+    };
+  },
+};
+
 export const TEMPLATES = {
   [SIGN_IN_PROBLEM.key]: SIGN_IN_PROBLEM,
   [SIGN_IN_LINK.key]: SIGN_IN_LINK,
@@ -1295,4 +1436,5 @@ export const TEMPLATES = {
   [DECLINE_NOTIFICATION.key]: DECLINE_NOTIFICATION,
   [GRANTEE_CLAIM_RECEIVED.key]: GRANTEE_CLAIM_RECEIVED,
   [GRANTEE_CLAIM_APPROVED.key]: GRANTEE_CLAIM_APPROVED,
+  [SYSTEM_ALERT.key]: SYSTEM_ALERT,
 } as const;

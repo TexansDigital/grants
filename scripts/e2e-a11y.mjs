@@ -31,6 +31,7 @@
  */
 
 import { chromium } from 'playwright';
+import { findChromium } from './lib/browser.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID, createHash, randomBytes } from 'node:crypto';
 import { writeFileSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -41,7 +42,7 @@ import { createRequire } from 'node:module';
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 const WEB = process.env.STEWARD_WEB ?? 'http://127.0.0.1:5173';
 const BROWSER =
-  process.env.PLAYWRIGHT_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  findChromium();
 
 /** axe-core ships one UMD file. Resolve it rather than guessing the path. */
 const AXE_PATH = createRequire(import.meta.url).resolve('axe-core/axe.min.js');

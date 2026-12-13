@@ -672,7 +672,8 @@ td > .meta {
 }
 
 .meta.strong[data-overdue='true'] {
-  color: var(--danger);
+  /* The ink, not the fill: Battle Red is 4.0:1 on the dark surface. */
+  color: var(--danger-ink);
   font-weight: 700;
   display: block;
 }

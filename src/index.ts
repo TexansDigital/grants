@@ -21,6 +21,7 @@ import { AppError, logError, notFound, toErrorResponse, validationFailed } from 
 import { nowIso, formatInZone } from './lib/time';
 import { scheduledBackup } from './lib/backup';
 import { runReportReminders, planReportReminders, runRemindersNow } from './lib/reportReminders';
+import { runAlertDigest } from './lib/alerts';
 import { securityHeaders, htmlHeaders } from './lib/httpHeaders';
 import { readSessionCookie, resolveSession } from './lib/sessions';
 import {
@@ -2361,13 +2362,40 @@ const NO_SESSION: Session = {
   organizationId: null,
 };
 
+/** The first path segment of every route, so an unknown one is recognisable. */
+const ROUTE_FIRST_SEGMENTS = new Set(routes.map((r) => r.path.split('/')[1] ?? ''));
+
 async function dispatch(request: Request, env: Env, ctx: RequestContext): Promise<Response> {
   const url = new URL(request.url);
   // HEAD is answered by the GET handler; the runtime drops the body.
   const method = request.method === 'HEAD' ? 'GET' : request.method;
 
   const resolution = resolve(routes, method, url.pathname);
-  if (resolution.kind === 'not_found') throw notFound('page');
+  if (resolution.kind === 'not_found') {
+    const miss = notFound('page');
+    /*
+     * SCANNER NOISE, NOT LOGGED. All three must hold, so a real broken link is
+     * always recorded: the path is not under /api/; its first segment is not
+     * the first segment of any route this application serves; and the request
+     * carries no Sec-Fetch-Site header, which every current browser sends and
+     * scanners mostly do not. That drops /.env, /.git/config, /phpinfo.php --
+     * 14,691 rows in two months -- and keeps a mistyped /reports/... link
+     * clicked from an email, and every 404 a handler raises for scope.
+     */
+    const first = url.pathname.split('/')[1] ?? '';
+    const noise =
+      !url.pathname.startsWith('/api/') &&
+      !ROUTE_FIRST_SEGMENTS.has(first) &&
+      !request.headers.has('sec-fetch-site');
+    if (noise) {
+      throw new AppError('NOT_FOUND', miss.publicMessage, {
+        internalMessage: 'path is no part of this application',
+        severity: 'warn',
+        unlogged: true,
+      });
+    }
+    throw miss;
+  }
   if (resolution.kind === 'method_not_allowed') throw methodNotAllowed(resolution.allow ?? []);
 
   const { route, params } = resolution.match!;
@@ -2536,10 +2564,11 @@ export default {
          * -- and a Foundation staring at an empty outbox cannot tell them
          * apart without this line.
          *
-         * `warn` rather than a quieter level, and there is no quieter level on
-         * purpose. A switched-off chase is a deliberate state, but during a
-         * live reporting window it is also one somebody should be able to see
-         * from Data health without reading a config file.
+         * `warn`, and deliberately NOT `error`: a switched-off chase is the
+         * intended state, so it must not set off the nightly alert every
+         * night. It is in error_log for whoever asks why an outbox is empty;
+         * it does not appear on Data health, which reads `error` and above.
+         * (This comment used to claim it did, which a review found untrue.)
          */
         run: async () => {
           if ((env.REMINDERS_AUTOMATIC ?? '').trim().toLowerCase() !== 'on') {
@@ -2570,8 +2599,43 @@ export default {
       }
     }
 
-    // Thrown AFTER both have had their turn, so Cloudflare records the run as
-    // failed and it is visible in the dashboard rather than only in a log
+    /*
+     * THE ALERT, LAST, so it sees every failure this run just logged -- a
+     * backup that failed thirty seconds ago is in tonight's email, not
+     * tomorrow's. See src/lib/alerts.ts. Its own failure is logged at `error`
+     * and therefore reported by the next night's digest.
+     */
+    try {
+      await runAlertDigest(env, ctx);
+    } catch (err) {
+      failures.push('alerts');
+      await logError(env, ctx, {
+        severity: 'error',
+        code: 'ALERT_DIGEST_FAILED',
+        message: err instanceof Error ? err.message : String(err),
+        context: { cron: event.cron },
+      });
+    }
+
+    /*
+     * THE HEARTBEAT: the one failure nothing above can report is this job not
+     * running at all. HEARTBEAT_URL, when set, is an outside monitor (for
+     * example healthchecks.io) that expects a ping once a day and emails
+     * somebody when one does not arrive. It is pinged ONLY when every job
+     * succeeded, so "did not run" and "ran and failed" both surface as a
+     * missed ping. A failure to ping is not itself a failure of the run.
+     */
+    const heartbeat = (env.HEARTBEAT_URL ?? '').trim();
+    if (heartbeat && failures.length === 0) {
+      try {
+        await fetch(heartbeat, { method: 'GET' });
+      } catch {
+        /* The monitor notices the missing ping; that is the point of it. */
+      }
+    }
+
+    // Thrown AFTER every job has had its turn, so Cloudflare records the run
+    // as failed and it is visible in the dashboard rather than only in a log
     // table somebody has to think to read.
     if (failures.length > 0) {
       throw new Error(`scheduled job(s) failed: ${failures.join(', ')}`);

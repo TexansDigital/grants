@@ -838,8 +838,16 @@ const capturing = () => {
 
 describe('what the letter actually says', () => {
 
+  /*
+   * A TIME BOMB, DEFUSED 2026-12. These two pin the clock to 2026-10-08 but
+   * built the fixture from the wall clock, whose opens_at was "yesterday" --
+   * so from about 2026-10-09 the period was not yet open on the pinned date,
+   * nothing was sent, and both failed with "expected [] to have a length of
+   * 1". They passed the day they were written and on no day since. A period
+   * with no opening date is open under any clock, which is what these mean.
+   */
   it('names the due date the record holds, not the day before', async () => {
-    const g = await granteeOwing({ dueInDays: 14 });
+    const g = await granteeOwing({ dueInDays: 14, opensInDays: null });
     /*
      * The plain YYYY-MM-DD a human typed, which is what requestUpdates writes.
      * Through forceDueDate because 0029 refuses a bare UPDATE of due_date --
@@ -865,7 +873,7 @@ describe('what the letter actually says', () => {
   });
 
   it('agrees with its own day-count, which is how the bug announced itself', async () => {
-    const g = await granteeOwing({ dueInDays: 14 });
+    const g = await granteeOwing({ dueInDays: 14, opensInDays: null });
     await forceDueDate(g.periodId, '2026-10-22');
 
     const { sent, fetcher } = capturing();
@@ -878,8 +886,8 @@ describe('what the letter actually says', () => {
      * this class of fault.
      */
     const text = sent[0]!.text;
-    expect(text).toContain('October 22, 2026');
-    expect(text).toContain('14 days');
+    // The wording since 2026-12: the date leads and the count follows it.
+    expect(text).toContain('Due October 22, 2026 (in 14 days).');
   });
 });
 
@@ -961,7 +969,7 @@ describe("previewing and editing the letter before it goes", () => {
     // The specific words, so a template change that empties this is caught.
     expect(org.letters[0]!.subject).toContain("due");
     expect(org.letters[0]!.text).toContain("Open the reporting page");
-    expect(org.letters[0]!.text).toContain("Due in 3 days.");
+    expect(org.letters[0]!.text).toMatch(/Due [A-Z][a-z]+ \d{1,2}, \d{4} \(in 3 days\)\./);
   });
 
   it("carries the Foundation's note, and the note reaches the grantee", async () => {

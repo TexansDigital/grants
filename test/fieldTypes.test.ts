@@ -3,6 +3,7 @@ import {
   coerceAnswer,
   validateUploadIntent,
   acceptAttribute,
+  asSubject,
   mimeForUpload,
   MEDIA_UPLOAD_MIME,
   DEFAULT_UPLOAD_MIME,
@@ -373,5 +374,36 @@ describe('a file the browser would not name', () => {
     });
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.message).toContain('image or video');
+  });
+});
+
+describe('an error message about a question', () => {
+  /*
+   * Report fields are QUESTIONS, and every validation message starts with the
+   * label: "How many individuals did this grant directly serve? must be at
+   * least 0." is what a grantee saw on a phone in 2026-12. The label is
+   * quoted when it is question-shaped, so it reads as the subject.
+   */
+  it('quotes a question so the sentence still reads', () => {
+    const r = coerceAnswer(
+      field({
+        field_type: 'integer',
+        label: 'How many individuals did this grant directly serve?',
+        validation: { min: 0 },
+      }),
+      '-3',
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.message).toBe(
+        '\u201CHow many individuals did this grant directly serve?\u201D must be at least 0.',
+      );
+      expect(r.message).not.toContain('? must');
+    }
+  });
+
+  it('leaves an ordinary label alone', () => {
+    expect(asSubject('Organization name')).toBe('Organization name');
+    expect(asSubject('Counties reached:')).toBe('\u201CCounties reached:\u201D');
   });
 });

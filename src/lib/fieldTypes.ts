@@ -183,6 +183,12 @@ function words(s: string): number {
   return t === '' ? 0 : t.split(/\s+/).length;
 }
 
+/** A field label, made fit to start a sentence. See its one use below. */
+export function asSubject(label: string): string {
+  const t = label.trim();
+  return /[?:]$/.test(t) ? `\u201C${t}\u201D` : t;
+}
+
 function textLimits(value: string, v: FieldValidation, label: string): string | null {
   if (v.min_length !== undefined && value.length < v.min_length) {
     return `${label} must be at least ${v.min_length} characters.`;
@@ -219,7 +225,17 @@ function textLimits(value: string, v: FieldValidation, label: string): string | 
  */
 export function coerceAnswer(field: FieldDef, raw: unknown): CoerceResult {
   const v = field.validation ?? {};
-  const label = field.label;
+  /*
+   * THE LABEL AS THE SUBJECT OF A SENTENCE. Every message below is
+   * "<label> must ..." / "<label> is ...". Application labels are nouns
+   * ("Organization name must be ..."), but report questions are QUESTIONS,
+   * and "How many individuals did this grant directly serve? must be at
+   * least 0." is what twenty-two of these messages produced for them -- on
+   * the inline error and in the summary at the top of the form. Quoting a
+   * question-shaped label makes it the subject again, for all twenty-two at
+   * once, without rewording any of them. Found on a phone, 2026-12.
+   */
+  const label = asSubject(field.label);
 
   if (isBlank(raw)) return { ok: true, stored: { ...EMPTY_VALUE }, empty: true };
 

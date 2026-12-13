@@ -337,7 +337,7 @@ export function PaymentLedger({ awardId }: Props): ReactElement | null {
               id="payment-amount"
               type="text"
               inputMode="decimal"
-              placeholder="8,333.33"
+              placeholder="e.g. 8,333.33"
               value={amount}
               aria-invalid={amountError ? true : undefined}
               aria-describedby={amountError ? 'payment-amount-error' : 'payment-amount-reads'}

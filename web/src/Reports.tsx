@@ -972,9 +972,17 @@ function GeneratePeriods(): ReactElement {
           disabled={state.kind === "working"}
           onClick={run}
         >
+          {/*
+            SAYS WHAT IT DOES. "Create missing report obligations" sounded like
+            the 2025 ask and sat in the same style beside it; it has no dry
+            run, writes immediately, and dates obligations from award terms --
+            for the 2025 grants, already in the past, after which the real ask
+            skips all thirteen as "already asked". docs/COLLECT-2025-REPORTS.md
+            warns against it at length; the button now does too.
+          */}
           {state.kind === "working"
             ? "Working…"
-            : "Create missing report obligations"}
+            : "Generate obligations from award terms (writes immediately, no preview)"}
         </button>
       </div>
 
@@ -1297,25 +1305,6 @@ function TonightsReminders(): ReactElement {
               ? "Preview again"
               : "Preview the letters"}
         </button>
-        {plan && plan.lettersWouldSend > 0 && (
-          <button
-            type="button"
-            className="btn small"
-            /*
-             * REFUSED WHILE THE NOTE HAS BEEN EDITED SINCE THE PREVIEW. The
-             * server would refuse this anyway, on the digest -- this just
-             * means the administrator finds out before pressing rather than
-             * after, and the message is "preview it again" rather than an
-             * error about a fingerprint.
-             */
-            disabled={state.kind === "sending" || stale}
-            onClick={() => void send(plan)}
-          >
-            {state.kind === "sending"
-              ? "Sending\u2026"
-              : `Send ${plan.lettersWouldSend} now`}
-          </button>
-        )}
       </div>
 
       {state.kind === "error" && (
@@ -1375,7 +1364,7 @@ function TonightsReminders(): ReactElement {
                     <>
                       <button
                         type="button"
-                        className="btn link small"
+                        className="linklike"
                         aria-expanded={open === o.organizationId}
                         onClick={() =>
                           setOpen(open === o.organizationId ? null : o.organizationId)
@@ -1437,6 +1426,34 @@ function TonightsReminders(): ReactElement {
                 ))}
               </ul>
             </>
+          )}
+
+          {/*
+            SEND COMES AFTER THE ADDRESSES, not before them. It sat above the
+            list, so the one irreversible button on the screen could be pressed
+            before the thirteen addresses it exists to make you read had been
+            scrolled into view. A usability review in 2026-12 put it third.
+          */}
+          {plan.lettersWouldSend > 0 && (
+            <div className="actions">
+              <button
+                type="button"
+                className="btn small"
+                /*
+                 * REFUSED WHILE THE NOTE HAS BEEN EDITED SINCE THE PREVIEW. The
+                 * server would refuse this anyway, on the digest -- this just
+                 * means the administrator finds out before pressing rather than
+                 * after, and the message is "preview it again" rather than an
+                 * error about a fingerprint.
+                 */
+                disabled={state.kind === "sending" || stale}
+                onClick={() => void send(plan)}
+              >
+                {state.kind === "sending"
+                  ? "Sending\u2026"
+                  : `Send ${plan.lettersWouldSend} now`}
+              </button>
+            </div>
           )}
         </div>
       )}

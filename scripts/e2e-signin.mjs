@@ -57,12 +57,13 @@
  */
 
 import { chromium } from 'playwright';
+import { findChromium } from './lib/browser.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 const APP = process.env.STEWARD_WORKER ?? 'http://127.0.0.1:8787';
-const BROWSER = process.env.PLAYWRIGHT_CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+const BROWSER = findChromium();
 
 let failures = 0;
 const check = (label, actual, expected) => {
@@ -112,7 +113,13 @@ async function acknowledgementFor(page, address) {
   await page.fill('#sign-in-email', address);
   await page.click('button[type="submit"]');
   await page.waitForSelector('h2:has-text("Check your email")', { timeout: 10_000 });
-  return (await page.textContent('.sign-in')).replace(/\s+/g, ' ').trim();
+  // The page repeats back the address THE PERSON TYPED ("We sent it to ...")
+  // so a typo is visible. That echo comes from the input, not from a lookup,
+  // so it is masked before comparing; everything else must match exactly.
+  return (await page.textContent('.sign-in'))
+    .split(address).join('<typed address>')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 const run = async () => {
