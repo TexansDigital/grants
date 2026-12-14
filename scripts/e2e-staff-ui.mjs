@@ -848,8 +848,8 @@ async function main() {
     );
     check(
       'it says when it was checked, in Central time',
-      (await page.locator('.panel-head .meta').first().innerText()).trim(),
-      'checked September 20, 2026 at 9:30 AM CDT',
+      (await page.locator('.page-status').innerText()).trim(),
+      'Checked September 20, 2026 at 9:30 AM CDT',
     );
 
     const checks = page.locator('article.check');

@@ -28,6 +28,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
+import { PageHeader } from './PageHeader';
 import { ApiError, api } from './api';
 import type { GranteeClaimRow, AwardChoice } from './api';
 import { InfoTip } from './InfoTip';
@@ -187,27 +188,36 @@ export function GranteeClaims({ isAdmin, onNavigate }: Props): ReactElement {
   }
 
   const heading = (
-    <div className="panel-head">
-      <h2 tabIndex={-1} data-route-heading>
-        Past grantees
-      </h2>
-    </div>
+    <PageHeader
+      eyebrow="Organizations"
+      title="Past grantee claims"
+      purpose="Nonprofits telling us we funded them, asking to report on it."
+      status={
+        claims
+          ? `${claims.filter((c) => c.status === 'pending').length} waiting for a decision`
+          : undefined
+      }
+    />
   );
 
   if (error) {
     return (
-      <section className="panel">
+      <>
         {heading}
-        <p className="banner danger" role="alert">{error}</p>
-      </section>
+        <section className="panel">
+          <p className="banner danger" role="alert">{error}</p>
+        </section>
+      </>
     );
   }
   if (!claims) {
     return (
-      <section className="panel">
+      <>
         {heading}
-        <p className="meta" aria-live="polite">Loading…</p>
-      </section>
+        <section className="panel">
+          <p className="meta" aria-live="polite">Loading…</p>
+        </section>
+      </>
     );
   }
 
@@ -407,11 +417,10 @@ export function GranteeClaims({ isAdmin, onNavigate }: Props): ReactElement {
 
   return (
     <>
+      {heading}
       <section className="panel">
-        {heading}
         <p className="meta">
-          Nonprofits telling us we funded them, asking to report on it. For each one:
-          find the award they mean, then <strong>connect them to it</strong> — or{' '}
+          For each one: find the award they mean, then <strong>connect them to it</strong> — or{' '}
           <strong>decline</strong>.
         </p>
         {/* Underneath, not inside the sentence: an explanation that opens in

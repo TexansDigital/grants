@@ -125,6 +125,37 @@ for (const { file, text } of SOURCES) {
 }
 
 /*
+ * A RETIRED NAME AS A SCREEN'S OWN WORDS (2026-12). The arrow rule above
+ * cannot see these, and three survived it for two months: the Results page
+ * was headed "Dashboard", the Applications page "Pipeline", and the buttons
+ * back from an application and from the letters page said "Back to pipeline"
+ * and "Back to configuration". A heading that disagrees with the menu entry
+ * the reader just clicked is the same wrong turn as a document naming a
+ * menu that is gone.
+ *
+ * Screens only, and only a JSX text line that is nothing but the old name,
+ * optionally after "Back to" -- the shape every one of those had. Prose that
+ * merely contains the word is not matched.
+ */
+const BARE = new RegExp(
+  `^\\s*(?:back to\\s+(?:the\\s+)?)?(${Object.keys(RETIRED).join('|')})\\s*$`,
+  'i',
+);
+for (const { file, text } of SOURCES) {
+  if (!file.startsWith('web/src/')) continue;
+  text.split('\n').forEach((line, i) => {
+    const m = line.match(BARE);
+    if (!m) return;
+    const old = Object.keys(RETIRED).find((k) => k.toLowerCase() === m[1].toLowerCase());
+    problems.push(
+      `${file}:${i + 1} shows "${line.trim()}" on screen. "${old}" was renamed to ` +
+        `"${RETIRED[old].now}" on 2026-10-07,\n` +
+        '    and the menu says the new name. Use the menu\'s word.',
+    );
+  });
+}
+
+/*
  * A SUB-VIEW NAMED UNDER ITS SECTION. "Grants -> Reports" is right; "Grants ->
  * Reporting" is the route wearing the label's clothes.
  *
@@ -144,7 +175,10 @@ for (const { file, text } of SOURCES) {
     if (/renamed|was called|used to be|no longer/i.test(line)) return;
     for (const m of line.matchAll(SUBNAV)) {
       const [, section, target] = m;
-      if (subLabels.has(target) || labels.has(target)) continue;
+      // A label of several words ("Past grantee claims") is matched whole
+      // against what follows the arrow, not by its first word alone.
+      const after = line.slice(m.index + m[0].length - target.length);
+      if ([...subLabels, ...labels].some((l) => after.startsWith(l))) continue;
       problems.push(
         `${file}:${i + 1} says "${section} → ${target}", and no such view exists.\n` +
           `    Under ${section} the screen offers: ${[...subLabels].join(', ')}.\n` +

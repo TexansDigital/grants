@@ -214,7 +214,7 @@ async function main() {
       await alert.waitFor({ timeout: 10_000 });
       const text = await alert.innerText();
       truthy('a failed load says the list is not showing anything', /not showing anything/i.test(text));
-      truthy('and names somewhere else to look', /Reporting/.test(text) && /Past grantees/.test(text));
+      truthy('and names somewhere else to look', /Grants → Reports/.test(text) && /Organizations → Past grantee claims/.test(text));
       falsy(
         'and never claims the Foundation is caught up',
         /caught up|nothing is waiting|all clear/i.test(text),

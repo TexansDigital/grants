@@ -22,6 +22,7 @@
 
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
+import { PageHeader } from './PageHeader';
 import { ApiError, api } from './api';
 import type { Impact, ImpactProgram } from './api';
 import { formatCents } from '../../src/lib/money';
@@ -75,6 +76,19 @@ function coverage(p: ImpactProgram): string {
   return `Based on ${asked}, ${money}${never}.`;
 }
 
+// Shared by the loading, error and loaded states, so the page does not
+// change shape under the reader while it loads.
+function ImpactHeader({ status }: { status?: string }): ReactElement {
+  return (
+    <PageHeader
+      eyebrow="Impact"
+      title="What grantees reported"
+      purpose="From updates a member of staff has read and accepted. Every figure shows the share of grants it is drawn from."
+      status={status}
+    />
+  );
+}
+
 export function ImpactScreen({ year, onYearChange }: Props): ReactElement {
   const [data, setData] = useState<Impact | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -95,36 +109,29 @@ export function ImpactScreen({ year, onYearChange }: Props): ReactElement {
 
   if (error) {
     return (
-      <section className="panel">
-        <h2 tabIndex={-1} data-route-heading>Impact</h2>
-        <p className="banner danger" role="alert">{error.message}</p>
-      </section>
+      <>
+        <ImpactHeader />
+        <section className="panel">
+          <p className="banner danger" role="alert">{error.message}</p>
+        </section>
+      </>
     );
   }
   if (!data) {
     return (
-      <section className="panel">
-        <h2 tabIndex={-1} data-route-heading>Impact</h2>
-        <p className="meta">Loading…</p>
-      </section>
+      <>
+        <ImpactHeader />
+        <section className="panel">
+          <p className="meta">Loading…</p>
+        </section>
+      </>
     );
   }
 
   return (
     <>
+      <ImpactHeader status={year === null ? 'Every year' : `Grant year ${year}`} />
       <section className="panel">
-        <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>Impact</h2>
-          <span className="meta">
-            {year === null ? 'Every year' : `Grant year ${year}`}
-          </span>
-        </div>
-
-        <p>
-          What grantees have reported back, from updates a member of staff has read and accepted.
-          Every figure is shown with the share of grants it is drawn from.
-        </p>
-
         {data.years.length > 0 ? (
           <div className="filters year-picker">
             <div className="filter">

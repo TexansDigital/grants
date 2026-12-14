@@ -12,6 +12,7 @@
 import { nextPipelineQuery } from './pipelineQuery';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
+import { PageHeader } from './PageHeader';
 import { ApiError, api } from './api';
 import type { ApplicationRow, CycleRow, ProgramRow, SearchHit } from './api';
 import { formatCents } from '../../src/lib/money';
@@ -142,15 +143,15 @@ export function Pipeline({ programs, cycles, query, onQueryChange, onOpen }: Pro
 
   return (
     <>
+      {/* "Applications", matching the navigation. The page was titled
+          "Pipeline" long after the menu stopped saying it. */}
+      <PageHeader
+        eyebrow="Applications"
+        title="All applications"
+        purpose="Every application, by status, with search across what applicants wrote."
+        status={loading ? 'Loading…' : `${total} application${total === 1 ? '' : 's'}`}
+      />
       <section className="panel">
-        <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>
-            Pipeline
-          </h2>
-          <span className="meta">
-            {loading ? 'Loading…' : `${total} application${total === 1 ? '' : 's'}`}
-          </span>
-        </div>
 
         {/*
           ---- search ------------------------------------------------------

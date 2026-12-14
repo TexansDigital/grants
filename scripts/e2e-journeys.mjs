@@ -31,9 +31,27 @@ import { chromium } from 'playwright';
 import { findChromium } from './lib/browser.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { watchRenderErrors } from './lib/renderErrors.mjs';
 import { TODO_LINKS } from '../src/lib/todoLinks.ts';
+
+/*
+ * Every menu label by path: the main menu (Shell.tsx NAV_ITEMS) and the second
+ * row under Grants and Organizations (App.tsx). Same reading as
+ * scripts/checkNavLabels.mjs.
+ */
+const MENU_LABELS = new Map();
+{
+  const read = (f) => readFileSync(new URL(`../web/src/${f}`, import.meta.url), 'utf8');
+  for (const src of [read('Shell.tsx'), read('App.tsx')]) {
+    for (const m of src.matchAll(/path:\s*'(\/[^']*)',\s*label:\s*'([^']+)'/g)) {
+      // The section's own entry is the wider one; the sub-view names the page.
+      MENU_LABELS.set(m[1], m[2]);
+    }
+  }
+  if (MENU_LABELS.size < 10) throw new Error(`read only ${MENU_LABELS.size} menu labels`);
+}
 
 const BROWSER = findChromium();
 
@@ -212,6 +230,22 @@ async function stubApi(page) {
     if (p === '/api/awards') return json(route, { rows: [], total: 0 });
     if (p === '/api/organizations') return json(route, { rows: [], total: 0 });
     if (p === '/api/applications') return json(route, { applications: [], total: 0 });
+    // The rest of the staff pages, for the shape check. Empty, the state a
+    // new program is in; the shape must hold before there is any data.
+    if (p === '/api/grantee-claims') return json(route, { claims: [] });
+    if (p === '/api/impact') return json(route, { generatedAt: 'x', year: null, years: [], programs: [] });
+    if (p === '/api/retention') return json(route, { upcoming: [], purged: [] });
+    if (p === '/api/data-health') {
+      return json(route, { generatedAt: '2026-12-13T12:00:00.000Z', checks: [], blocking: 0, attention: 0 });
+    }
+    if (p === '/api/storage') {
+      return json(route, { totalBytes: 0, byParent: [], unretainedBytes: 0, mediaBytes: 0,
+        mediaFiles: 0, estimatedMonthlyUsd: 0, overWatchThreshold: false });
+    }
+    if (p === '/api/dashboard') {
+      return json(route, { generatedAt: '2026-12-13T12:00:00.000Z', awardTotals: [], funnel: [],
+        compliance: [], metrics: [], disbursement: [], budget: [], notAvailable: [] });
+    }
 
     const change = p.match(/^\/api\/organizations\/([^/]+)\/sign-ins\/([^/]+)\/email$/);
     if (change && req.method() === 'POST') {
@@ -372,6 +406,16 @@ async function main() {
       ['Reports, nothing asked yet', '/reporting'],
       ['Programs', '/configuration'],
       ['Organization', `/organizations/${ORG_ID}`],
+      // Phase 2a (2026-12): every remaining page a member of staff reaches
+      // from the menu.
+      ['Grants', '/awards'],
+      ['Organizations', '/organizations'],
+      ['Past grantee claims', '/past-grantees'],
+      ['Applications', '/pipeline'],
+      ['Impact', '/impact'],
+      ['Results', '/dashboard'],
+      ['Data health', '/data-health'],
+      ['Retention', '/retention'],
     ]) {
       noReportsYet = name === 'Reports, nothing asked yet';
       const { page, errors } = await startAt(browser, base, path);
@@ -391,6 +435,7 @@ async function main() {
           return [...document.querySelectorAll('main button, main a')]
             .filter((b) => b !== main && b.textContent.trim() === label).length;
         })(),
+        headerText: document.querySelector('.page-header')?.textContent ?? '',
         clippedBadges: [...document.querySelectorAll('.badge')]
           .filter((b) => b.scrollWidth > b.clientWidth + 1)
           .map((b) => b.textContent),
@@ -401,6 +446,18 @@ async function main() {
       truthy(`Shape ${name}: with a sentence on what the page is for`, shape.purpose);
       truthy(`Shape ${name}: at most one main button`, shape.mainButtons <= 1);
       check(`Shape ${name}: and it is not repeated further down`, shape.repeatedMain, 0);
+      /*
+       * THE PAGE AGREES WITH THE MENU THAT LED HERE. Results was headed
+       * "Dashboard" and Applications "Pipeline" for two months after the menu
+       * was renamed, and the claims tab said "Past grantee claims" over a page
+       * headed "Past grantees". The label is read from the source of the menu,
+       * not copied here, so this cannot agree with a stale list of its own.
+       */
+      const menuLabel = MENU_LABELS.get(path.split('#')[0]);
+      if (menuLabel) {
+        truthy(`Shape ${name}: the header says "${menuLabel}", as the menu does`,
+          shape.headerText.toLowerCase().includes(menuLabel.toLowerCase()));
+      }
       check(`Shape ${name}: no badge has its text cut off`, shape.clippedBadges, []);
       check(`Shape ${name}: no console errors`, errors, []);
       await page.close();

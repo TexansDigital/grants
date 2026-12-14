@@ -171,7 +171,7 @@ export function Communications({ cycleId, onBack }: Props): ReactElement {
         Decision letters
       </h2>
       <button type="button" className="btn secondary small" onClick={onBack}>
-        Back to configuration
+        Back to Programs
       </button>
     </div>
   );

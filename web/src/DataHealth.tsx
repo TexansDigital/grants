@@ -18,6 +18,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
+import { PageHeader } from './PageHeader';
 import { ApiError, api } from './api';
 import type { HealthCheck, HealthReport, HealthRow, StorageUsage } from './api';
 import { formatCents } from '../../src/lib/money';
@@ -68,43 +69,34 @@ export function DataHealth({ isAdmin, onNavigate }: Props): ReactElement {
 
   if (error) {
     return (
-      <section className="panel">
-        <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>
-            Data health
-          </h2>
-        </div>
-        <p className="banner danger" role="alert">
-          {error.message}
-        </p>
-      </section>
+      <>
+        <DataHealthHeader />
+        <section className="panel">
+          <p className="banner danger" role="alert">
+            {error.message}
+          </p>
+        </section>
+      </>
     );
   }
 
   if (!report) {
     return (
-      <section className="panel">
-        <div className="panel-head">
-          <h2 tabIndex={-1} data-route-heading>
-            Data health
-          </h2>
-        </div>
-        <p className="meta" aria-live="polite">
-          Loading…
-        </p>
-      </section>
+      <>
+        <DataHealthHeader />
+        <section className="panel">
+          <p className="meta" aria-live="polite">
+            Loading…
+          </p>
+        </section>
+      </>
     );
   }
 
   return (
     <>
-      <section className="panel" aria-labelledby="health-summary-heading">
-        <div className="panel-head">
-          <h2 id="health-summary-heading" tabIndex={-1} data-route-heading>
-            Data health
-          </h2>
-          <span className="meta">checked {formatWhen(report.generatedAt)}</span>
-        </div>
+      <DataHealthHeader checkedAt={report.generatedAt} />
+      <section className="panel" aria-label="Summary">
 
         <div className="health-summary">
           <p className="bignum" data-severity={report.blocking > 0 ? 'blocking' : 'clear'}>
@@ -152,6 +144,17 @@ export function DataHealth({ isAdmin, onNavigate }: Props): ReactElement {
       */}
       {storage && <StoragePanel usage={storage} />}
     </>
+  );
+}
+
+function DataHealthHeader({ checkedAt }: { checkedAt?: string }): ReactElement {
+  return (
+    <PageHeader
+      eyebrow="More"
+      title="Data health"
+      purpose="Records missing something a payment or a report depends on."
+      status={checkedAt ? `Checked ${formatWhen(checkedAt)}` : undefined}
+    />
   );
 }
 

@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
+import { PageHeader } from './PageHeader';
 import { ApiError, api } from './api';
 import type { RetentionScreen } from './api';
 import { formatMomentShort } from './reportWording';
@@ -123,38 +124,42 @@ export function Retention({ isAdmin }: Props): ReactElement {
   // moves focus here on navigation, so a keyboard or screen-reader user lands
   // on the page title rather than at the top of the chrome.
   const heading = (
-    <div className="panel-head">
-      <h2 tabIndex={-1} data-route-heading>
-        Retention
-      </h2>
-    </div>
+    <PageHeader
+      eyebrow="More"
+      title="Retention"
+      purpose="When applicants’ uploaded financial documents are destroyed, and what is keeping each one."
+    />
   );
 
   if (error) {
     return (
-      <section className="panel">
+      <>
         {heading}
-        <p className="banner danger" role="alert">
-          {error.message}
-        </p>
-      </section>
+        <section className="panel">
+          <p className="banner danger" role="alert">
+            {error.message}
+          </p>
+        </section>
+      </>
     );
   }
   if (!data) {
     return (
-      <section className="panel">
+      <>
         {heading}
-        <p className="meta" aria-live="polite">
-          Loading…
-        </p>
-      </section>
+        <section className="panel">
+          <p className="meta" aria-live="polite">
+            Loading…
+          </p>
+        </section>
+      </>
     );
   }
 
   return (
     <>
+      {heading}
       <section className="panel">
-        {heading}
         <p className="meta">
           Applicants&rsquo; uploaded financial documents are destroyed on a schedule after their
           application is decided. An application with a pending or active award is not on a clock

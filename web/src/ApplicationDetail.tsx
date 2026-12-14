@@ -174,7 +174,7 @@ export function ApplicationDetail({ applicationId, isAdmin, onBack }: Props): Re
             : error.message}
         </p>
         <button type="button" className="btn small secondary" onClick={onBack}>
-          Back to pipeline
+          Back to applications
         </button>
       </section>
     );
@@ -211,7 +211,7 @@ export function ApplicationDetail({ applicationId, isAdmin, onBack }: Props): Re
     <>
       <div className="crumbs">
         <button type="button" className="linklike" onClick={onBack}>
-          Pipeline
+          Applications
         </button>
         <span aria-hidden="true">/</span>
         <span>{String(org.legal_name ?? 'Application')}</span>

@@ -344,7 +344,7 @@ export function App(): ReactElement {
    */
   useEffect(() => {
     const titles: Record<string, string> = {
-      granteeClaims: 'Past grantees · Steward',
+      granteeClaims: 'Past grantee claims · Steward',
       toDo: 'To do · Steward',
       awardsList: 'Grants · Steward',
       award: 'Grant · Steward',

@@ -292,7 +292,7 @@ async function main() {
         ),
         ['pending', 'active', 'completed', 'cancelled'],
       );
-      check('unfiltered, the count is the whole count', await page.locator('.panel-head .meta').innerText(), '3 of 3');
+      check('unfiltered, the count is the whole count', await page.locator('.page-status').innerText(), '3 of 3');
 
       const body = await page.locator('tbody').innerText();
       /*
@@ -334,7 +334,7 @@ async function main() {
       );
       truthy(
         'a filtered list does not report the unfiltered total',
-        /with something outstanding/i.test(await page.locator('.panel-head .meta').innerText()),
+        /with something outstanding/i.test(await page.locator('.page-status').innerText()),
       );
       check(
         'and the filter is in the address, so the list is a link',

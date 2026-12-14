@@ -293,7 +293,7 @@ async function main() {
       // The year lives in the address, so a year's impact is a link.
       await page.locator('#impact-year').selectOption('2025');
       await page.waitForFunction(
-        () => /Grant year 2025/.test(document.querySelector('.panel-head .meta')?.textContent ?? ''),
+        () => /Grant year 2025/.test(document.querySelector('.page-status')?.textContent ?? ''),
         undefined,
         { timeout: 10_000 },
       );
@@ -333,7 +333,7 @@ async function main() {
        */
       check(
         'an unreadable year falls back to every year',
-        await page.locator('.panel-head .meta').first().innerText(),
+        await page.locator('.page-status').first().innerText(),
         'Every year',
       );
       await page.close();

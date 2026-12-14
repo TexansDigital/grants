@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
+import { PageHeader } from './PageHeader';
 import { ApiError, api } from './api';
 import type { DashboardData } from './api';
 import { formatCents } from '../../src/lib/money';
@@ -43,58 +44,67 @@ export function Dashboard(): ReactElement {
     return () => c.abort();
   }, [load]);
 
+  // "Results", matching the navigation. This page was titled "Dashboard"
+  // while the menu entry that led here said "Results".
   const heading = (
-    <div className="panel-head">
-      <h2 tabIndex={-1} data-route-heading>
-        Dashboard
-      </h2>
-      {/*
-        * A real link, not a fetch. The response carries a
-        * Content-Disposition, so the browser saves it.
-        */}
-      <a className="btn" href="/api/dashboard.csv">
-        Download the summary
-      </a>
-    </div>
+    <PageHeader
+      eyebrow="For the board"
+      title="Results"
+      purpose="How the program did: the same figures as the downloaded summary, under the same headings. Check them here before sending."
+      action={
+        /*
+         * A real link, not a fetch. The response carries a
+         * Content-Disposition, so the browser saves it.
+         */
+        <a className="btn" href="/api/dashboard.csv">
+          Download the summary
+        </a>
+      }
+    />
   );
 
   if (error) {
     return (
-      <section className="panel">
+      <>
         {heading}
-        <p className="banner danger" role="alert">
-          {error}
-        </p>
-      </section>
+        <section className="panel">
+          <p className="banner danger" role="alert">
+            {error}
+          </p>
+        </section>
+      </>
     );
   }
   if (!data) {
     return (
-      <section className="panel">
+      <>
         {heading}
-        <p className="meta" aria-live="polite">
-          Loading…
-        </p>
-      </section>
+        <section className="panel">
+          <p className="meta" aria-live="polite">
+            Loading…
+          </p>
+        </section>
+      </>
     );
   }
 
   return (
     <>
-      <section className="panel">
-        {heading}
-        <p className="meta">
-          The same figures as the downloaded file, under the same headings. Check them here
-          before sending.
-        </p>
-        {data.notAvailable.map((s) => (
-          // Said on the screen, not only in the file. An admin who does not
-          // know this is missing will be asked for it in the meeting.
-          <p key={s} className="banner" role="status">
-            Not included: {s}
-          </p>
-        ))}
-      </section>
+      {heading}
+      {/* Only when something is missing. This panel holds nothing else
+          now the header carries the purpose, and an always-present one drew
+          an empty box. */}
+      {data.notAvailable.length > 0 && (
+        <section className="panel">
+          {data.notAvailable.map((s) => (
+            // Said on the screen, not only in the file. An admin who does not
+            // know this is missing will be asked for it in the meeting.
+            <p key={s} className="banner" role="status">
+              Not included: {s}
+            </p>
+          ))}
+        </section>
+      )}
 
       <section className="panel">
         <h3>Awards</h3>

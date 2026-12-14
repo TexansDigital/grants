@@ -144,8 +144,8 @@ export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
       <section className="panel">
         <p role="alert" className="todo-failed">
           This list could not be loaded, so it is not showing anything — including anything that
-          might be outstanding. Reload the page. If it keeps failing, check Reporting and Past
-          grantees directly.
+          might be outstanding. Reload the page. If it keeps failing, check Grants → Reports and
+          Organizations → Past grantee claims directly.
         </p>
         <p className="meta">{error.message}</p>
       </section>
@@ -214,7 +214,7 @@ export function ToDo({ onNavigate, isAdmin }: Props): ReactElement {
       {complete ? null : (
         <p role="status" className="todo-partial">
           There are more grant reports than this list can hold, so this is not all of them. Open
-          Reporting for the full picture.
+          Grants → Reports for the full picture.
         </p>
       )}
 
