@@ -842,6 +842,18 @@ describe('templates', () => {
       portalUrl: 'https://apply.example.org/reports',
       supportEmail: 'grants@example.org',
     },
+    report_reminder_test: {
+      organizationName: 'Bayou Reach Collective',
+      lines: [
+        {
+          label: 'Final report', programName: 'Inspire Change',
+          dueDisplay: 'March 31, 2027', daysUntilDue: 3,
+        },
+      ],
+      portalUrl: 'https://apply.example.org/reports',
+      supportEmail: 'grants@example.org',
+      sentTo: 'staff@example.org',
+    },
   };
 
   it('every registered template renders a subject, a text body and HTML', () => {

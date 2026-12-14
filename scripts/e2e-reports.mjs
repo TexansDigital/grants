@@ -964,6 +964,53 @@ async function main() {
       await page.close();
     }
 
+    // ---- a test copy to me, before the real send (2026-12) ----------------
+    {
+      /*
+       * Send emails everybody due that day at once, so a test copy is the only
+       * way to see the letter arrive before thirteen nonprofits do. It must
+       * not send the run, must carry the organization and note on screen, and
+       * must leave the real Send button exactly where it was.
+       */
+      const page = await browser.newPage({ viewport: { width: 1280, height: 1100 } });
+      const sent = [];
+      const tests = [];
+      await stubApi(page);
+      await stubReminders(page, [PLAN_ONE], sent);
+      await page.route('**/api/report-reminders/test-copy', async (route) => {
+        tests.push(JSON.parse(route.request().postData() ?? '{}'));
+        return json(route, {
+          sentTo: 'staff@example.org', organizationName: 'Bayou Harbor Trust',
+          subject: 'Test copy: A grant report is due', status: 'sent',
+        });
+      });
+      await page.goto(`${origin}/reporting`);
+      await page.locator('table').waitFor({ timeout: 10_000 });
+      const panel = page.locator('#email-grantees');
+      await panel.getByRole('button', { name: /^Preview (today\u2019s emails|again)$/ }).click();
+      await panel.locator('.findings').first().waitFor({ timeout: 10_000 });
+
+      const testBtn = panel.getByRole('button', { name: 'Send a test copy to me' });
+      check('there is a test copy button beside Send', await testBtn.count(), 1);
+      // No dialog handler: a confirm here would hang the click, which is the
+      // point -- a test to yourself needs no "are you sure".
+      await testBtn.click();
+      await panel.locator('[data-test-copy]').waitFor({ timeout: 10_000 });
+
+      check('one test copy was asked for', tests.length, 1);
+      check('for the first organization on screen', tests[0].organizationId, PLAN_ONE.wouldMail[0].organizationId);
+      check('with the note that was previewed', tests[0].note, '');
+      check('and the real send was not touched', sent.length, 0);
+      check(
+        'it says where it went, and that no grantee was emailed',
+        (await panel.locator('[data-test-copy]').innerText()).replace(/\s+/g, ' ').trim(),
+        'Test copy of Bayou Harbor Trust\u2019s email sent to staff@example.org. ' +
+          'Check it arrived, including your spam folder, and open it on your phone. No grantee was emailed.',
+      );
+      truthy('and Send is still there to press', await panel.getByRole('button', { name: /Send 1 now/ }).isEnabled());
+      await page.close();
+    }
+
     // ---- nobody due, and no provider --------------------------------------
     {
       const page = await browser.newPage({ viewport: { width: 1280, height: 1100 } });

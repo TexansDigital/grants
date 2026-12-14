@@ -20,6 +20,7 @@ import type {
   PortfolioRow,
   ProgramRow,
   ReminderPlan,
+  ReminderTestCopy,
   StaffReport,
 } from "./api";
 import { formatCents } from "../../src/lib/money";
@@ -1421,6 +1422,32 @@ function TonightsReminders(): ReactElement {
   const plan =
     state.kind === "plan" || state.kind === "sending" ? state.plan : null;
 
+  /*
+   * THE TEST COPY (2026-12). Separate state from the plan, so sending one
+   * never disturbs the preview the administrator is reading -- and the Send
+   * button below stays exactly as it was.
+   */
+  const [test, setTest] = useState<
+    | { kind: "idle" }
+    | { kind: "sending" }
+    | { kind: "done"; copy: ReminderTestCopy }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+  const sendTest = useCallback(async (p: ReminderPlan) => {
+    setTest({ kind: "sending" });
+    try {
+      setTest({
+        kind: "done",
+        copy: await api.reminderTestCopy(p.wouldMail[0]?.organizationId ?? null, p.note),
+      });
+    } catch (e) {
+      setTest({
+        kind: "error",
+        message: e instanceof ApiError ? e.message : "The test copy did not go. Nothing was sent.",
+      });
+    }
+  }, []);
+
   /* The textarea has been edited since the letters on screen were rendered. */
   const stale = plan !== null && plan.note !== note.trim().slice(0, 600);
 
@@ -1609,6 +1636,20 @@ function TonightsReminders(): ReactElement {
           */}
           {plan.lettersWouldSend > 0 && (
             <div className="actions">
+              {/*
+                BEFORE Send, and secondary. The preview shows the words; only a
+                real delivery shows the letter reaches an inbox rather than
+                spam, and how it looks on a phone. Goes to the person pressing
+                it and nobody else.
+              */}
+              <button
+                type="button"
+                className="btn secondary small"
+                disabled={state.kind === "sending" || test.kind === "sending" || stale}
+                onClick={() => void sendTest(plan)}
+              >
+                {test.kind === "sending" ? "Sending\u2026" : "Send a test copy to me"}
+              </button>
               <button
                 type="button"
                 className="btn small"
@@ -1629,6 +1670,28 @@ function TonightsReminders(): ReactElement {
             </div>
           )}
         </div>
+      )}
+
+      {test.kind === "done" && (
+        <p
+          className={test.copy.status === "sent" ? "banner" : "banner danger"}
+          role={test.copy.status === "sent" ? "status" : "alert"}
+          data-test-copy
+        >
+          {test.copy.status === "sent"
+            ? `Test copy of ${test.copy.organizationName}\u2019s email sent to ${test.copy.sentTo}. ` +
+              "Check it arrived, including your spam folder, and open it on your phone. " +
+              "No grantee was emailed."
+            : test.copy.status === "suppressed"
+              ? "Not sent: no email provider is configured here, so nothing can arrive."
+              : `The email provider did not accept the test copy to ${test.copy.sentTo}. ` +
+                "Do not send to grantees until this is fixed."}
+        </p>
+      )}
+      {test.kind === "error" && (
+        <p className="banner danger" role="alert">
+          {test.message}
+        </p>
       )}
 
       {state.kind === "sent" && (

@@ -1431,6 +1431,52 @@ export const SYSTEM_ALERT: EmailTemplate<SystemAlertVars> = {
   },
 };
 
+/**
+ * The reminder letter, sent to a member of staff as a test (2026-12).
+ *
+ * WHY. The preview on the Reports screen shows the words, and proves nothing
+ * about the two things a preview cannot: that the letter reaches an inbox
+ * rather than spam, and that its branded HTML looks right on a real phone.
+ * Send emails every grantee due that day at once, so before this the first
+ * real delivery test was thirteen nonprofits.
+ *
+ * ITS OWN KEY, not `report_reminder`. Every count of reminders -- the To do
+ * "Not delivered" row, the per-day idempotency key, anything added later that
+ * asks "was this grantee written to" -- keys on that name, and a test copy to
+ * a staff address must never be mistaken for a grantee having been chased.
+ *
+ * THE LETTER IS THE REAL ONE: REPORT_REMINDER.render on the same variables,
+ * with a banner added above it and "Test copy" on the subject. A test copy
+ * forwarded by mistake must not read as the genuine article.
+ */
+export interface ReportReminderTestVars extends ReportReminderVars {
+  /** The staff address it went to, said in the banner. */
+  sentTo: string;
+}
+
+export const REPORT_REMINDER_TEST: EmailTemplate<ReportReminderTestVars> = {
+  key: 'report_reminder_test',
+  render(v) {
+    const real = REPORT_REMINDER.render(v);
+    const banner =
+      `Test copy for Foundation staff. This is the email ${v.organizationName} would get. ` +
+      `It was sent only to ${v.sentTo}. ${v.organizationName} has not been emailed, ` +
+      'and nothing in Steward has changed. The button opens the page grantees sign in on; ' +
+      'it will not send a staff address a sign-in link, so do not wait for one.';
+    return {
+      subject: `Test copy: ${real.subject}`,
+      // Prepended, not passed through textBlock, which would add a second
+      // final newline: the grantee's letter must be the tail, byte for byte.
+      text: `${banner}\n\n----\n\n${real.text}`,
+      html: real.html.replace(
+        /(<body[^>]*>)/,
+        `$1<div style="background:#FFF4D6;border-bottom:2px solid #021018;padding:12px 16px;` +
+          `font:14px/1.5 Arial,sans-serif;color:#021018;">${escapeHtml(banner)}</div>`,
+      ),
+    };
+  },
+};
+
 export const TEMPLATES = {
   [SIGN_IN_PROBLEM.key]: SIGN_IN_PROBLEM,
   [SIGN_IN_LINK.key]: SIGN_IN_LINK,
@@ -1438,6 +1484,7 @@ export const TEMPLATES = {
   [REPORT_RECEIVED.key]: REPORT_RECEIVED,
   [FILES_DUE_FOR_DELETION.key]: FILES_DUE_FOR_DELETION,
   [REPORT_REMINDER.key]: REPORT_REMINDER,
+  [REPORT_REMINDER_TEST.key]: REPORT_REMINDER_TEST,
   [AWARD_NOTIFICATION.key]: AWARD_NOTIFICATION,
   [DECLINE_NOTIFICATION.key]: DECLINE_NOTIFICATION,
   [GRANTEE_CLAIM_RECEIVED.key]: GRANTEE_CLAIM_RECEIVED,

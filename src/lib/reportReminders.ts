@@ -43,6 +43,7 @@ import { nowIso, formatCalendarDay } from "./time";
 import { sendEmail, transportFor } from "./email";
 import {
   REPORT_REMINDER,
+  REPORT_REMINDER_TEST,
   MAX_REMINDER_NOTE,
   type ReminderLine,
 } from "./emailTemplates";
@@ -959,4 +960,100 @@ async function stampReminded(
       .bind(nowIsoStr, ...slice)
       .run();
   }
+}
+
+/**
+ * One real reminder letter, sent to the member of staff who asked (2026-12).
+ *
+ * See REPORT_REMINDER_TEST for why it exists. What it must never do is the
+ * whole design:
+ *
+ *   - WRITE TO A GRANTEE. The only address it will use is the session's own.
+ *     There is no `to` parameter, so no request can point it anywhere else.
+ *   - LOOK LIKE A REMINDER WAS SENT. No `stampReminded`, and its own template
+ *     key, so `reminder_count` and every "was this grantee chased" question
+ *     stay exactly as they were. Recorded in `email_messages` like every
+ *     other letter, so the send itself is not invisible.
+ *   - DESCRIBE A REPORT THAT DOES NOT EXIST. The letter is built from reports
+ *     actually owed today, by the same builder the plan and the send use. With
+ *     none owed there is nothing honest to show, and it says so.
+ *
+ * Which organization: the one asked for if it owes something, else the first
+ * (by name) due an email today, else the first that owes anything at all.
+ */
+export interface ReminderTestCopy {
+  sentTo: string;
+  organizationName: string;
+  subject: string;
+  status: "sent" | "suppressed" | "failed" | "queued";
+}
+
+export async function sendReminderTestCopy(
+  env: Env,
+  ctx: RequestContext,
+  session: Session,
+  opts: { organizationId?: string | null; note?: string | null; now?: string },
+  fetcher: typeof fetch = fetch,
+): Promise<ReminderTestCopy> {
+  if (session.role !== "admin") {
+    throw new AppError("FORBIDDEN", "Only an administrator can do that.", {
+      internalMessage: `reminder test copy attempted by role ${session.role}`,
+      severity: "warn",
+    });
+  }
+
+  const nowStr = opts.now ?? nowIso();
+  const owed = await reportsOwed(env.DB, nowStr);
+  if (owed.length === 0) {
+    throw new AppError(
+      "CONFLICT",
+      "No grantee owes a report yet, so there is no letter to test. Start a report round first.",
+    );
+  }
+
+  const byName = (a: DueReport, b: DueReport) =>
+    a.organizationName.localeCompare(b.organizationName);
+  const dueToday = owed.filter((r) => letterDueToday(r, nowStr)).sort(byName);
+  const asked = opts.organizationId
+    ? owed.find((r) => r.organizationId === opts.organizationId)
+    : undefined;
+  const orgId = (asked ?? dueToday[0] ?? [...owed].sort(byName)[0]!).organizationId;
+
+  /*
+   * The same reports the real letter would list: those due an email today if
+   * any are, otherwise everything this organization owes -- which is what its
+   * next real letter will name.
+   */
+  const today = dueToday.filter((r) => r.organizationId === orgId);
+  const reports = today.length > 0 ? today : owed.filter((r) => r.organizationId === orgId);
+
+  const portalUrl = `${(env.APPLICANT_BASE_URL ?? "").trim()}/reports`;
+  const supportEmail =
+    (env.EMAIL_REPLY_TO ?? "").trim() || "grants@houstontexansfoundation.org";
+  const vars = {
+    ...reminderVars(reports, nowStr, portalUrl, supportEmail, cleanNote(opts.note)),
+    sentTo: session.email,
+  };
+
+  const outcome = await sendEmail(
+    env,
+    ctx,
+    {
+      template: REPORT_REMINDER_TEST,
+      to: session.email,
+      // Per press, not per day: testing again after fixing a spam setting is
+      // the point, and must not be deduplicated into silence.
+      idempotencyKey: `report_reminder_test:${session.userId}:${nowStr}`,
+      vars,
+      context: { organization_id: orgId, report_periods: reports.length, test_copy: true },
+    },
+    transportFor(env, fetcher),
+  );
+
+  return {
+    sentTo: session.email,
+    organizationName: reports[0]!.organizationName,
+    subject: REPORT_REMINDER_TEST.render(vars).subject,
+    status: outcome.status,
+  };
 }

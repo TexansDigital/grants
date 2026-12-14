@@ -20,7 +20,7 @@ import { newRequestId } from './lib/ids';
 import { AppError, logError, notFound, toErrorResponse, validationFailed } from './lib/errors';
 import { nowIso, formatInZone } from './lib/time';
 import { scheduledBackup } from './lib/backup';
-import { runReportReminders, planReportReminders, runRemindersNow } from './lib/reportReminders';
+import { runReportReminders, planReportReminders, runRemindersNow, sendReminderTestCopy } from './lib/reportReminders';
 import { reportRoundStatus } from './lib/reportRound';
 import { runAlertDigest } from './lib/alerts';
 import { securityHeaders, htmlHeaders } from './lib/httpHeaders';
@@ -862,6 +862,25 @@ const routes: readonly Route[] = [
            * entirely and mailed thirteen nonprofits text nobody had read.
            */
           expectDigest: typeof body.digest === 'string' ? body.digest : '',
+        }),
+        ctx,
+      );
+    },
+  },
+  /*
+   * ONE TEST COPY, TO THE ADMINISTRATOR ASKING. No `to` in the body: the
+   * address is the session's, so this cannot be pointed at anybody else.
+   */
+  {
+    method: 'POST',
+    path: '/api/report-reminders/test-copy',
+    roles: ADMIN_ONLY,
+    handler: async ({ request, env, ctx, session }) => {
+      const body = await readJsonBody(request).catch(() => ({}) as Record<string, unknown>);
+      return json(
+        await sendReminderTestCopy(env, ctx, session, {
+          organizationId: typeof body.organizationId === 'string' ? body.organizationId : null,
+          note: typeof body.note === 'string' ? body.note : null,
         }),
         ctx,
       );

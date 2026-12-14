@@ -32,10 +32,10 @@ import { createAwardFromDecision } from '../src/lib/awards';
 import { buildReportForm } from '../src/lib/reportForm';
 import {
   runReportReminders, isReminderDay, reportsOwed, planReportReminders, runRemindersNow,
-  letterDueToday, nextReminderDay,
+  letterDueToday, nextReminderDay, sendReminderTestCopy,
   REMIND_BEFORE_DAYS, OVERDUE_EVERY_DAYS, OVERDUE_STOP_AFTER_DAYS,
 } from '../src/lib/reportReminders';
-import { REPORT_REMINDER } from '../src/lib/emailTemplates';
+import { REPORT_REMINDER, REPORT_REMINDER_TEST } from '../src/lib/emailTemplates';
 import type { Env, Session } from '../src/types';
 import worker from '../src/index';
 
@@ -1242,5 +1242,128 @@ describe('the first letter about a report', () => {
 
     const tomorrow = await planReportReminders(liveEnv(), admin, { now: iso(1 * DAY) });
     expect(tomorrow.wouldMail.some((o) => o.organizationId === g.orgId)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+/*
+ * THE TEST COPY (2026-12). Send emails every grantee due that day at once, so
+ * before this the first real delivery test was thirteen nonprofits. What these
+ * pin is what it must never do: reach a grantee, or look like one was reached.
+ */
+describe('a test copy to the administrator', () => {
+  const me = () => ({ ...admin, email: `tester-${crypto.randomUUID().slice(0, 8)}@example.org` });
+  const rows = async (to: string) =>
+    (await db
+      .prepare(`SELECT template_key, subject, status FROM email_messages WHERE to_email = ?`)
+      .bind(to)
+      .all<{ template_key: string; subject: string; status: string }>()).results;
+
+  it('goes to the person asking, and to nobody else', async () => {
+    const g = await granteeOwing({ dueInDays: 3 });
+    const session = me();
+    const copy = await sendReminderTestCopy(liveEnv(), ctxFor(session), session, {}, accepts);
+
+    expect(copy.status).toBe('sent');
+    expect(copy.sentTo).toBe(session.email);
+    expect(await rows(session.email)).toHaveLength(1);
+    expect(await mailCount(g.granteeEmail!)).toBe(0);
+  });
+
+  it('is recorded under its own name, so it never counts as a reminder', async () => {
+    await granteeOwing({ dueInDays: 3 });
+    const session = me();
+    await sendReminderTestCopy(liveEnv(), ctxFor(session), session, {}, accepts);
+    const [row] = await rows(session.email);
+    expect(row?.template_key).toBe('report_reminder_test');
+    expect(row?.subject.startsWith('Test copy: ')).toBe(true);
+  });
+
+  it('leaves the reminder stamp alone, so the real letter still goes', async () => {
+    const g = await granteeOwing({ dueInDays: 3 });
+    const session = me();
+    await sendReminderTestCopy(liveEnv(), ctxFor(session), session, {}, accepts);
+    const period = await db
+      .prepare(`SELECT reminder_count, reminder_last_sent_at FROM report_periods WHERE id = ?`)
+      .bind(g.periodId)
+      .first<{ reminder_count: number; reminder_last_sent_at: string | null }>();
+    expect(period).toEqual({ reminder_count: 0, reminder_last_sent_at: null });
+
+    // And the real plan still holds the grantee's letter.
+    const plan = await planReportReminders(liveEnv(), admin);
+    expect(plan.wouldMail.flatMap((o) => o.recipients)).toContain(g.granteeEmail);
+  });
+
+  it('carries the real letter, under a banner saying the grantee was not emailed', async () => {
+    const g = await granteeOwing({ dueInDays: 3 });
+    const session = me();
+    const note = 'We know it is a busy season.';
+    const copy = await sendReminderTestCopy(liveEnv(), ctxFor(session), session, { note }, accepts);
+    const plan = await planReportReminders(liveEnv(), admin, { note });
+    const real = plan.wouldMail.find((o) => o.organizationId === g.orgId)!.letters[0]!;
+
+    // The same subject the grantee would get, marked.
+    expect(copy.subject).toBe(`Test copy: ${real.subject}`);
+
+    // And the same body: rendered from the same variables, the grantee's
+    // letter is the tail of the test copy, word for word.
+    const vars = {
+      organizationName: copy.organizationName,
+      lines: [{ label: 'Final report', programName: 'Inspire Change',
+        dueDisplay: 'March 31, 2027', daysUntilDue: 3 }],
+      portalUrl: 'https://apply.example.org/reports',
+      supportEmail: 'grants@example.org',
+      note,
+    };
+    const t = REPORT_REMINDER_TEST.render({ ...vars, sentTo: session.email });
+    const r = REPORT_REMINDER.render(vars);
+    expect(t.text.endsWith(r.text)).toBe(true);
+    expect(t.text).toContain(`${copy.organizationName} has not been emailed`);
+    expect(t.text).toContain(`sent only to ${session.email}`);
+    expect(t.html).toContain('has not been emailed');
+    expect(t.html.replace(/<div style="background:#FFF4D6[^>]*>[^<]*<\/div>/, '')).toBe(r.html);
+  });
+
+  it('can be sent again after a fix, rather than deduplicated into silence', async () => {
+    await granteeOwing({ dueInDays: 3 });
+    const session = me();
+    await sendReminderTestCopy(liveEnv(), ctxFor(session), session, { now: iso(0) }, accepts);
+    await sendReminderTestCopy(liveEnv(), ctxFor(session), session, { now: iso(1000) }, accepts);
+    expect(await rows(session.email)).toHaveLength(2);
+  });
+
+  it('uses the organization asked for', async () => {
+    await granteeOwing({ dueInDays: 3 });
+    const other = await granteeOwing({ dueInDays: 3 });
+    const name = (await db.prepare(`SELECT legal_name FROM organizations WHERE id = ?`)
+      .bind(other.orgId).first<{ legal_name: string }>())!.legal_name;
+    const session = me();
+    const copy = await sendReminderTestCopy(
+      liveEnv(), ctxFor(session), session, { organizationId: other.orgId }, accepts,
+    );
+    expect(copy.organizationName).toBe(name);
+  });
+
+  it('says plainly when no provider is configured, rather than claiming it went', async () => {
+    await granteeOwing({ dueInDays: 3 });
+    const session = me();
+    const copy = await sendReminderTestCopy(mailEnv(), ctxFor(session), session, {}, accepts);
+    expect(copy.status).toBe('suppressed');
+  });
+
+  it('reports a refusal by the provider', async () => {
+    await granteeOwing({ dueInDays: 3 });
+    const session = me();
+    const copy = await sendReminderTestCopy(liveEnv(), ctxFor(session), session, {}, refuses);
+    expect(copy.status).toBe('failed');
+  });
+
+  it('refuses a reviewer and an applicant', async () => {
+    await granteeOwing({ dueInDays: 3 });
+    for (const s of [reviewerSession(), applicantSession(newId())]) {
+      const err = await appErrorFrom(sendReminderTestCopy(liveEnv(), ctxFor(s), s, {}, accepts));
+      expect(err.code).toBe('FORBIDDEN');
+    }
   });
 });

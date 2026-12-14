@@ -815,6 +815,14 @@ export interface HealthCheck {
   truncated: boolean;
 }
 
+/** Mirrors ReminderTestCopy in src/lib/reportReminders.ts. */
+export interface ReminderTestCopy {
+  sentTo: string;
+  organizationName: string;
+  subject: string;
+  status: "sent" | "suppressed" | "failed" | "queued";
+}
+
 export interface HealthReport {
   generatedAt: string;
   checks: HealthCheck[];
@@ -1374,6 +1382,15 @@ export const api = {
     request<ConfirmedReminderRun>("/api/report-reminders/run", {
       method: "POST",
       body: { expectLetters, note, digest },
+    }),
+  /*
+   * One real reminder letter to the administrator's own address. The server
+   * takes no address: it sends to the session, so this cannot reach a grantee.
+   */
+  reminderTestCopy: (organizationId: string | null, note: string) =>
+    request<ReminderTestCopy>("/api/report-reminders/test-copy", {
+      method: "POST",
+      body: { organizationId, note },
     }),
   dataHealth: (signal?: AbortSignal) =>
     get<HealthReport>("/api/data-health", signal),
